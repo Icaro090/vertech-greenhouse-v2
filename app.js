@@ -331,7 +331,7 @@ function drawCamera() {
     if (!camCanvas || !camCtx) return;
   }
   plantAnimTick += 0.035;
-  const floor = FLOORS[currentFloorId];
+  const floor = FLOORS[currentFloorId] || FLOORS[1] || {};
   const w = camCanvas.width;
   const h = camCanvas.height;
 
@@ -777,7 +777,7 @@ function updateSensorsUI() {
 
 // Atualiza a visualização da Câmera (Vídeo Stream MJPEG, Foto real do ESP32-CAM ou Simulação Canvas)
 function updateCameraView() {
-  const floor = FLOORS[currentFloorId];
+  const floor = FLOORS[currentFloorId] || FLOORS[1] || {};
   const espImg = document.getElementById('espCamImg');
   const camBadge = document.getElementById('camSourceBadge');
   const camSourceText = document.getElementById('camSourceText');
@@ -1351,12 +1351,12 @@ setInterval(() => {
 // ==========================================================================
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
+    initFirebase();
     if (window.lucide) lucide.createIcons();
     resizeBgCanvas();
     animateBg();
     updateFloorNavLabels();
     switchFloor('home');
     drawCamera();
-    initFirebase();
   });
 }
