@@ -472,10 +472,10 @@ body {
   transform: translateX(2px);
 }
 
-/* Quick Controls Row on Home */
+/* Quick Controls Row on Home (3 Columns: LDR, Bomba, Luz) */
 .overview-quick-controls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
 }
 
@@ -483,41 +483,42 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 22px;
+  padding: 16px 20px;
   background: var(--bg-card);
   border: 1px solid var(--border-card);
+  border-radius: var(--radius-md);
 }
 
 .quick-info {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .quick-info svg {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
 }
 
 .quick-title {
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 2px;
 }
 
 .quick-sub {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--text-secondary);
 }
 
 .quick-badge {
-  padding: 6px 14px;
+  padding: 6px 12px;
   background: rgba(234, 179, 8, 0.15);
   border: 1px solid rgba(234, 179, 8, 0.3);
   color: #facc15;
   border-radius: 99px;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
 }
 
@@ -528,10 +529,10 @@ body {
   background: linear-gradient(135deg, #0284c7, #0369a1);
   color: #fff;
   border: none;
-  padding: 10px 20px;
+  padding: 9px 18px;
   border-radius: 99px;
   font-weight: 700;
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   cursor: pointer;
   transition: all 0.25s ease;
   box-shadow: 0 4px 15px rgba(2, 132, 199, 0.35);
@@ -540,6 +541,27 @@ body {
 .btn-quick-pump:hover {
   transform: scale(1.03);
   box-shadow: 0 6px 20px rgba(2, 132, 199, 0.5);
+}
+
+.btn-quick-light {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: #fff;
+  border: none;
+  padding: 9px 18px;
+  border-radius: 99px;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  box-shadow: 0 4px 15px rgba(217, 119, 6, 0.35);
+}
+
+.btn-quick-light:hover {
+  transform: scale(1.03);
+  box-shadow: 0 6px 20px rgba(217, 119, 6, 0.5);
 }
 
 /* ==========================================================================
@@ -1430,8 +1452,81 @@ body {
   transition: background 0.2s;
 }
 
-.btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.14);
+/* ==========================================================================
+   LIGHTING CONTROL CARD & TOGGLE STYLES
+   ========================================================================== */
+.lighting-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin-top: 10px;
+}
+
+.icon-accent-yellow {
+  color: #facc15;
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.4));
+}
+
+.slider-yellow::-webkit-slider-thumb {
+  background: #facc15;
+  box-shadow: 0 0 10px #facc15;
+}
+
+/* Main Light Toggle Button */
+.btn-light-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: none;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+  letter-spacing: 0.5px;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Light OFF state button */
+.btn-light-off {
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(217, 119, 6, 0.35);
+}
+
+.btn-light-off:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(217, 119, 6, 0.55);
+  filter: brightness(1.1);
+}
+
+/* Light ON state button (Warm Golden Glow) */
+.btn-light-on {
+  background: linear-gradient(135deg, #ca8a04, #eab308);
+  color: #1e1b4b;
+  box-shadow: 0 6px 25px rgba(234, 179, 8, 0.6);
+  animation: lightPulse 1.8s infinite ease-in-out;
+}
+
+.btn-light-on:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px rgba(234, 179, 8, 0.85);
+  filter: brightness(1.1);
+}
+
+.btn-light-toggle:active {
+  transform: scale(0.98);
+}
+
+@keyframes lightPulse {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(234, 179, 8, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(250, 204, 21, 0.85);
+  }
 }
 
 /* Animations */

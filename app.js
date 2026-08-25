@@ -569,6 +569,14 @@ function switchFloor(floorId) {
   if (slider) slider.value = floor.threshold || 50;
   if (lblThresh) lblThresh.textContent = `${floor.threshold || 50}%`;
 
+  // Update Lighting Mode & Threshold
+  setLightMode(floor.lightMode || 'auto', false);
+  const sliderLight = document.getElementById('sliderLightThreshold');
+  const lblLightThresh = document.getElementById('lblLightThreshold');
+  if (sliderLight) sliderLight.value = floor.lightThreshold || 2000;
+  if (lblLightThresh) lblLightThresh.textContent = `${floor.lightThreshold || 2000} (Disparo)`;
+  updateLightUI();
+
   updateFloorNavLabels();
   if (window.lucide) lucide.createIcons();
 }
@@ -1060,7 +1068,154 @@ function triggerQuickPulseWatering(amountMl = 150) {
 }
 
 // ==========================================================================
-// 9. SNAPSHOT MODAL
+// 9. LIGHTING CONTROLS (AUTO VIA LDR VS MANUAL & TOGGLE ON/OFF)
+// ==========================================================================
+function setLightMode(mode, updateState = true) {
+  const floor = FLOORS[currentFloorId] || FLOORS[1];
+  if (updateState) {
+    floor.lightMode = mode;
+    saveState();
+  }
+
+  const btnAuto = document.getElementById('btnLightModeAuto');
+  const btnManual = document.getElementById('btnLightModeManual');
+  const panelAuto = document.getElementById('panelLightAuto');
+  const panelManual = document.getElementById('panelLightManual');
+
+  if (btnAuto) btnAuto.classList.toggle('active', mode === 'auto');
+  if (btnManual) btnManual.classList.toggle('active', mode === 'manual');
+
+  if (panelAuto) panelAuto.style.display = mode === 'auto' ? 'flex' : 'none';
+  if (panelManual) panelManual.style.display = mode === 'manual' ? 'flex' : 'none';
+
+  if (mode === 'auto') {
+    evaluateAutoLighting();
+  }
+  updateLightUI();
+}
+
+function updateLightThreshold(val) {
+  const floor = FLOORS[currentFloorId] || FLOORS[1];
+  floor.lightThreshold = parseInt(val);
+  const lbl = document.getElementById('lblLightThreshold');
+  if (lbl) lbl.textContent = `${val} (Disparo)`;
+  saveState();
+
+  if (floor.lightMode === 'auto') {
+    evaluateAutoLighting();
+  }
+}
+
+// Avalia a regra automática do LDR: se o ambiente estiver escuro (LDR baixo), liga a luz; senão desliga
+function evaluateAutoLighting() {
+  const floor = FLOORS[currentFloorId] || FLOORS[1];
+  const ldrVal = (floor.ldr !== undefined) ? parseInt(floor.ldr) : 3043;
+  const thresh = floor.lightThreshold || 2000;
+  const isDark = (ldrVal <= thresh) || (floor.luminosidade === "Escuro");
+
+  if (floor.light !== isDark) {
+    for (let f = 1; f <= 3; f++) {
+      FLOORS[f].light = isDark;
+    }
+    saveState();
+    sendLightCommandToFirebase(isDark);
+    updateLightUI();
+    updateOverviewUI();
+  }
+}
+
+// Atualiza o estado visual da iluminação no painel
+function updateLightUI() {
+  const floor = FLOORS[currentFloorId] || FLOORS[1];
+  const isLightActive = Boolean(floor.light);
+
+  const btnToggle = document.getElementById('btnToggleLight');
+  const btnText = document.getElementById('btnToggleLightText');
+  const lightBanner = document.getElementById('lightStatusBanner');
+  const lightDot = document.getElementById('lightIndicatorDot');
+  const lightTitle = document.getElementById('lightStatusTitle');
+  const lightSub = document.getElementById('lightStatusSubtitle');
+  const ldrReading = document.getElementById('lblLightLdrReading');
+  const autoStatusChip = document.getElementById('lightAutoStatusChip');
+
+  if (btnToggle && btnText) {
+    if (isLightActive) {
+      btnToggle.className = 'btn-light-toggle btn-light-on';
+      btnText.textContent = "DESLIGAR ILUMINAÇÃO (LIGADA)";
+    } else {
+      btnToggle.className = 'btn-light-toggle btn-light-off';
+      btnText.textContent = "LIGAR ILUMINAÇÃO";
+    }
+  }
+
+  if (lightBanner && lightDot && lightTitle && lightSub) {
+    if (isLightActive) {
+      lightBanner.classList.add('light-active-banner');
+      lightDot.className = 'pump-indicator-dot dot-online';
+      lightTitle.textContent = "💡 Iluminação Ligada";
+      lightTitle.style.color = "#facc15";
+      lightSub.textContent = "Ativa em tempo real";
+    } else {
+      lightBanner.classList.remove('light-active-banner');
+      lightDot.className = 'pump-indicator-dot dot-offline';
+      lightTitle.textContent = "Iluminação Desligada";
+      lightTitle.style.color = "var(--text-primary)";
+      lightSub.textContent = "ESP32 aguardando";
+    }
+  }
+
+  if (ldrReading) {
+    const ldrVal = floor.ldr !== undefined ? floor.ldr : 3043;
+    const lum = floor.luminosidade || (ldrVal > 2000 ? "Claro" : "Escuro");
+    ldrReading.textContent = `LDR atual: ${ldrVal} (${lum})`;
+  }
+
+  if (autoStatusChip) {
+    if (isLightActive) {
+      autoStatusChip.innerHTML = `<i data-lucide="check"></i> Auto: Ambiente Escuro -> Luz Ligada`;
+      autoStatusChip.className = "status-chip-green";
+    } else {
+      autoStatusChip.innerHTML = `<i data-lucide="sun"></i> Auto: Ambiente Claro -> Luz Desligada`;
+      autoStatusChip.className = "status-chip-green";
+    }
+  }
+
+  // Home Quick Action Button
+  const btnQuickLight = document.getElementById('ovBtnToggleLight');
+  const btnQuickText = document.getElementById('ovBtnLightText');
+  const ovLightSub = document.getElementById('ovLightSub');
+
+  if (btnQuickText) btnQuickText.textContent = isLightActive ? "Desligar Luz" : "Ligar Luz";
+  if (ovLightSub) {
+    ovLightSub.textContent = `${floor.lightMode === 'auto' ? 'Auto (LDR)' : 'Manual'} • ${isLightActive ? 'Ligada 💡' : 'Desligada'}`;
+  }
+  if (btnQuickLight) {
+    btnQuickLight.style.background = isLightActive ? 'linear-gradient(135deg, #ca8a04, #eab308)' : 'linear-gradient(135deg, #d97706, #b45309)';
+    btnQuickLight.style.color = isLightActive ? '#1e1b4b' : '#fff';
+  }
+
+  if (window.lucide) lucide.createIcons();
+}
+
+// Alterna entre LIGAR e DESLIGAR a luz avisando o Firebase
+function toggleLight() {
+  const floor = FLOORS[currentFloorId] || FLOORS[1];
+  const nextState = !floor.light;
+
+  for (let f = 1; f <= 3; f++) {
+    FLOORS[f].light = nextState;
+  }
+  saveState();
+
+  // Envia comando para o Firebase (atualiza app_status/luz)
+  sendLightCommandToFirebase(nextState);
+
+  updateLightUI();
+  updateOverviewUI();
+}
+
+// ==========================================================================
+// 10. SNAPSHOT MODAL
 // ==========================================================================
 function takeSnapshot() {
   const espImg = document.getElementById('espCamImg');

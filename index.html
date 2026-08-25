@@ -219,13 +219,13 @@
 
       </div>
 
-      <!-- Quick Control Row on Home -->
+      <!-- Quick Control Row on Home (3 Cards: LDR, Bomba, Iluminação) -->
       <div class="overview-quick-controls">
         <div class="card quick-action-card">
           <div class="quick-info">
             <i data-lucide="sun" class="sun-icon"></i>
             <div>
-              <div class="quick-title">Luminosidade (LDR)</div>
+              <div class="quick-title">Sensor de Luz (LDR)</div>
               <div class="quick-sub" id="ovLdrText">3043 • Ambiente Claro</div>
             </div>
           </div>
@@ -236,13 +236,27 @@
           <div class="quick-info">
             <i data-lucide="droplet" class="soil-icon"></i>
             <div>
-              <div class="quick-title">Controle Geral da Bomba</div>
+              <div class="quick-title">Controle da Bomba</div>
               <div class="quick-sub" id="ovPumpSub">Ativação manual instantânea</div>
             </div>
           </div>
           <button class="btn-quick-pump" id="ovBtnTogglePump" onclick="togglePump()">
             <i data-lucide="power"></i>
             <span id="ovBtnPumpText">Ligar Bomba</span>
+          </button>
+        </div>
+
+        <div class="card quick-action-card">
+          <div class="quick-info">
+            <i data-lucide="lightbulb" class="icon-accent-yellow"></i>
+            <div>
+              <div class="quick-title">Controle de Iluminação</div>
+              <div class="quick-sub" id="ovLightSub">Auto (LDR) • Desligada</div>
+            </div>
+          </div>
+          <button class="btn-quick-light" id="ovBtnToggleLight" onclick="toggleLight()">
+            <i data-lucide="power"></i>
+            <span id="ovBtnLightText">Ligar Luz</span>
           </button>
         </div>
       </div>
@@ -462,6 +476,68 @@
               <div class="irrigation-progress" id="irrigationProgress" style="display: none;">
                 <div class="irrigation-progress-bar" id="irrigationProgressBar"></div>
               </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- LIGHTING CONTROL CARD (AUTO VIA LDR + MANUAL) -->
+        <div class="card lighting-card">
+          <div class="card-top">
+            <div class="card-title-group">
+              <i data-lucide="sun" class="icon-accent-yellow"></i>
+              <h2 class="card-title">Controle de Iluminação</h2>
+            </div>
+
+            <!-- Auto vs Manual Toggle -->
+            <div class="mode-switch">
+              <button class="mode-switch-btn active" id="btnLightModeAuto" onclick="setLightMode('auto')">
+                <i data-lucide="cpu"></i> Automática (LDR)
+              </button>
+              <button class="mode-switch-btn" id="btnLightModeManual" onclick="setLightMode('manual')">
+                <i data-lucide="user"></i> Manual (Dono)
+              </button>
+            </div>
+          </div>
+
+          <!-- MODE A: AUTOMATIC (LDR) -->
+          <div class="mode-panel" id="panelLightAuto">
+            <div class="auto-description">
+              <p>A iluminação liga automaticamente quando o sensor LDR detectar escuro (limite abaixo de):</p>
+            </div>
+            
+            <div class="clean-slider-group">
+              <div class="slider-labels">
+                <span>Sensibilidade / Limiar LDR:</span>
+                <strong class="slider-val" id="lblLightThreshold">2000 (Escuro)</strong>
+              </div>
+              <input type="range" id="sliderLightThreshold" min="500" max="3500" step="50" value="2000" class="minimal-slider slider-yellow" oninput="updateLightThreshold(this.value)">
+            </div>
+
+            <div class="auto-status-footer">
+              <span class="status-chip-green" id="lightAutoStatusChip"><i data-lucide="check"></i> Auto: Acionando no escuro</span>
+              <span class="auto-note" id="lblLightLdrReading">LDR atual: 3043 (Claro)</span>
+            </div>
+          </div>
+
+          <!-- MODE B: MANUAL -->
+          <div class="mode-panel" id="panelLightManual" style="display: none;">
+            <div class="manual-action-box">
+              
+              <!-- Real-time Light Status Banner -->
+              <div class="pump-status-banner" id="lightStatusBanner">
+                <div class="pump-status-left">
+                  <span class="pump-indicator-dot dot-offline" id="lightIndicatorDot"></span>
+                  <span class="pump-status-title" id="lightStatusTitle">Iluminação Desligada</span>
+                </div>
+                <span class="pump-status-subtitle" id="lightStatusSubtitle">ESP32 aguardando</span>
+              </div>
+
+              <!-- Main Light Toggle Button -->
+              <button class="btn-light-toggle btn-light-off" id="btnToggleLight" onclick="toggleLight()">
+                <i data-lucide="lightbulb" class="btn-water-icon" id="lightBtnIcon"></i>
+                <span id="btnToggleLightText">LIGAR ILUMINAÇÃO</span>
+              </button>
             </div>
           </div>
 
