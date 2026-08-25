@@ -1,119 +1,75 @@
-/**
- * VERTECH - Clean & Minimalist Interactive Controller
- * Features: Interactive Mouse Particle Background, Single Dynamic Live Camera,
- * Customizable Floor Names & Fruits/Plants, Firebase Realtime Database Sync,
- * Real-time Sensors & Irrigation Control.
- */
-
 // ==========================================================================
-// 1. DATA STATE & STORAGE
+// 1. DATA STATE & STORAGE (ESTADO DEFINITIVO DOS 3 ANDARES)
 // ==========================================================================
 const DEFAULT_FLOORS = {
-  1: {
-    id: 1,
-    name: "Andar 1",
-    crop: "Cultivo 1",
-    emoji: "🌱",
-    temp: 24.2,
-    soil: 68,
-    threshold: 50,
-    mode: 'auto',
-    pump: false,
-    camera: null,
-    lastUpdate: Date.now()
-  },
-  2: {
-    id: 2,
-    name: "Andar 2",
-    crop: "Cultivo 2",
-    emoji: "🌱",
-    temp: 22.5,
-    soil: 72,
-    threshold: 55,
-    mode: 'auto',
-    pump: false,
-    camera: null,
-    lastUpdate: Date.now()
-  },
-  3: {
-    id: 3,
-    name: "Andar 3",
-    crop: "Cultivo 3",
-    emoji: "🌱",
-    temp: 23.8,
-    soil: 80,
-    threshold: 60,
-    mode: 'auto',
-    pump: false,
-    camera: null,
-    lastUpdate: Date.now()
-  }
+  1: { id: 1, name: "Andar 1", crop: "Cultivo 1", emoji: "🌱", temp: 27.8, humidity: 31, soil: 88, threshold: 50, mode: 'auto', pump: false, ldr: 3181, lastUpdate: Date.now() },
+  2: { id: 2, name: "Andar 2", crop: "Cultivo 2", emoji: "🌱", temp: 25.4, humidity: 38, soil: 62, threshold: 55, mode: 'auto', pump: false, ldr: 3181, lastUpdate: Date.now() },
+  3: { id: 3, name: "Andar 3", crop: "Cultivo 3", emoji: "🌱", temp: 24.1, humidity: 42, soil: 74, threshold: 60, mode: 'auto', pump: false, ldr: 3181, lastUpdate: Date.now() }
 };
 
-// Load saved config or defaults with integrity check
-let storedFloors = null;
+// Carrega dados salvos garantindo isolamento estrito
+let FLOORS = { ...DEFAULT_FLOORS };
+
 try {
-  storedFloors = JSON.parse(localStorage.getItem('vertech_floors'));
-} catch (e) {}
-
-let FLOORS = {
-  1: { id: 1, name: "Andar 1", crop: "Cultivo 1", emoji: "🌱", temp: 27.8, humidity: 31, soil: 85, threshold: 50, mode: 'auto', pump: false, ldr: 3181 },
-  2: { id: 2, name: "Andar 2", crop: "Cultivo 2", emoji: "🌱", temp: 26.5, humidity: 33, soil: 65, threshold: 55, mode: 'auto', pump: false, ldr: 3181 },
-  3: { id: 3, name: "Andar 3", crop: "Cultivo 3", emoji: "🌱", temp: 25.9, humidity: 35, soil: 70, threshold: 60, mode: 'auto', pump: false, ldr: 3181 }
-};
-
-// Se houver dados salvos válidos, mescla mantendo a integridade dos nomes dos andares
-if (storedFloors && typeof storedFloors === 'object') {
-  for (let f = 1; f <= 3; f++) {
-    if (storedFloors[f]) {
-      FLOORS[f] = {
-        ...FLOORS[f],
-        ...storedFloors[f],
-        id: f
-      };
-      // Corrige nomes se foram corrompidos com nomes de outros andares
-      if (!FLOORS[f].name || FLOORS[f].name === `Andar ${f === 1 ? 2 : 1}` || FLOORS[f].name === "Andar 1" && f !== 1 || FLOORS[f].name === "Andar 2" && f !== 2) {
-        FLOORS[f].name = `Andar ${f}`;
-      }
-      if (!FLOORS[f].crop || (f === 2 && FLOORS[f].crop === "Cultivo 1") || (f === 3 && (FLOORS[f].crop === "Cultivo 1" || FLOORS[f].crop === "Cultivo 2"))) {
-        FLOORS[f].crop = `Cultivo ${f}`;
+  const saved = localStorage.getItem('vertech_floors');
+  if (saved) {
+    const parsed = JSON.parse(saved);
+    if (parsed && typeof parsed === 'object') {
+      for (let f = 1; f <= 3; f++) {
+        if (parsed[f] && typeof parsed[f] === 'object') {
+          FLOORS[f] = {
+            ...DEFAULT_FLOORS[f],
+            ...parsed[f],
+            id: f
+          };
+          // Força nomes corretos se foram salvos corrompidos
+          if (!FLOORS[f].name || (f === 2 && FLOORS[f].name === "Andar 1") || (f === 3 && (FLOORS[f].name === "Andar 1" || FLOORS[f].name === "Andar 2"))) {
+            FLOORS[f].name = `Andar ${f}`;
+          }
+          if (!FLOORS[f].crop || (f === 2 && FLOORS[f].crop === "Cultivo 1") || (f === 3 && (FLOORS[f].crop === "Cultivo 1" || FLOORS[f].crop === "Cultivo 2"))) {
+            FLOORS[f].crop = `Cultivo ${f}`;
+          }
+        }
       }
     }
   }
+} catch (e) {
+  FLOORS = { ...DEFAULT_FLOORS };
 }
-saveState();
 
 let currentFloorId = 1;
 let selectedEmoji = "🌱";
 let isWatering = false;
 let globalEspCameraImage = null;
 let configuredStreamUrl = localStorage.getItem('vertech_stream_url') || "";
+let hasReceivedRealFirebaseData = false;
 
 function saveState() {
   localStorage.setItem('vertech_floors', JSON.stringify(FLOORS));
 }
 
-let hasReceivedRealFirebaseData = false;
-
 // ==========================================================================
-// 2. FIREBASE REALTIME DATABASE SYNC RECEIVER
+// 2. FIREBASE REALTIME DATABASE SYNC RECEIVER (DADOS ISOLADOS POR ANDAR)
 // ==========================================================================
 function onFirebaseUniversalData(rootData) {
   if (!rootData || typeof rootData !== 'object') return;
   hasReceivedRealFirebaseData = true;
 
-  console.log("📥 Processando dados do Firebase:", rootData);
+  console.log("📥 Dados recebidos do Firebase:", rootData);
 
-  // 1. Se contém greenhouse ou floors embutido
-  if (rootData.greenhouse) {
-    if (rootData.greenhouse.floors) onFirebaseFloorsUpdate(rootData.greenhouse.floors);
-    if (rootData.greenhouse.camera) onFirebaseCameraUpdate(rootData.greenhouse.camera);
-  }
-  if (rootData.floors) {
-    onFirebaseFloorsUpdate(rootData.floors);
+  // 1. Se os andares estão em /greenhouse/floors ou /floors
+  const floorsObj = (rootData.greenhouse && rootData.greenhouse.floors) ? rootData.greenhouse.floors : rootData.floors;
+  if (floorsObj) {
+    onFirebaseFloorsUpdate(floorsObj);
   }
 
-  // 2. Extração inteligente de chaves enviadas diretamente pelo ESP32 (apenas sensores!)
+  // 2. Se a câmera estiver em /greenhouse/camera ou /camera
+  const camData = (rootData.greenhouse && rootData.greenhouse.camera) ? rootData.greenhouse.camera : rootData.camera;
+  if (camData) {
+    onFirebaseCameraUpdate(camData);
+  }
+
+  // 3. Extrai leituras diretas do ESP32 (ex: Temperatura, Umidade do ar, LDR, Solo)
   const extractNum = (val) => {
     if (typeof val === 'number') return val;
     if (typeof val === 'string') {
@@ -125,34 +81,34 @@ function onFirebaseUniversalData(rootData) {
 
   const temp = extractNum(rootData.Temperatura || rootData.temperatura || rootData.Temp || rootData.temp);
   const humidity = extractNum(rootData['Umidade do ar'] || rootData.Umidade || rootData.umidade || rootData.Humidity || rootData.humidity);
-  const soilRaw = rootData.Solo !== undefined ? rootData.Solo : (rootData.solo !== undefined ? rootData.solo : rootData.soil);
   const ldr = rootData.LDR !== undefined ? rootData.LDR : (rootData.ldr !== undefined ? rootData.ldr : rootData.Ldr);
   const pumpStr = rootData.Bomba !== undefined ? rootData.Bomba : (rootData.bomba !== undefined ? rootData.bomba : rootData.pump);
   const lightStr = rootData.Iluminacao !== undefined ? rootData.Iluminacao : (rootData.iluminacao !== undefined ? rootData.iluminacao : rootData.light);
 
-  for (let f = 1; f <= 3; f++) {
-    if (temp !== null) FLOORS[f].temp = temp;
-    if (humidity !== null) FLOORS[f].humidity = humidity;
-    
-    if (soilRaw !== undefined) {
-      if (typeof soilRaw === 'string') {
-        const lower = soilRaw.toLowerCase();
-        FLOORS[f].soil = (lower.includes('molhado') || lower.includes('umido')) ? 88 : (lower.includes('seco') ? 22 : (extractNum(soilRaw) || 60));
-        FLOORS[f].soilStatusText = soilRaw;
-      } else {
-        const num = extractNum(soilRaw);
-        if (num !== null) {
-          FLOORS[f].soil = (num === 0) ? 90 : (num <= 100 ? num : Math.round(mapRange(num, 3200, 1400, 0, 100)));
-        }
-      }
-    }
+  // Atualiza Andar 1 com as leituras principais
+  if (temp !== null) FLOORS[1].temp = temp;
+  if (humidity !== null) FLOORS[1].humidity = humidity;
+  if (ldr !== undefined) FLOORS[1].ldr = ldr;
+  if (lightStr !== undefined) FLOORS[1].light = (typeof lightStr === 'string') ? (lightStr.toUpperCase().includes('LIGADA') || lightStr.toUpperCase().includes('ON')) : Boolean(lightStr);
+  if (pumpStr !== undefined) FLOORS[1].pump = (typeof pumpStr === 'string') ? (pumpStr.toUpperCase().includes('LIGADA') || pumpStr.toUpperCase().includes('ON')) : Boolean(pumpStr);
 
-    if (ldr !== undefined) FLOORS[f].ldr = ldr;
-    if (lightStr !== undefined) FLOORS[f].light = (typeof lightStr === 'string') ? (lightStr.toUpperCase().includes('LIGADA') || lightStr.toUpperCase().includes('ON')) : Boolean(lightStr);
-    if (pumpStr !== undefined) {
-      FLOORS[f].pump = (typeof pumpStr === 'string') ? (pumpStr.toUpperCase().includes('LIGADA') || pumpStr.toUpperCase().includes('ON')) : Boolean(pumpStr);
-    }
+  // Solo do Andar 1
+  const soil1Raw = rootData.Solo1 !== undefined ? rootData.Solo1 : (rootData.Solo !== undefined ? rootData.Solo : rootData.soil);
+  if (soil1Raw !== undefined) {
+    parseSoilToFloor(1, soil1Raw);
   }
+
+  // Sensores específicos do Andar 2 (se existirem)
+  const soil2Raw = rootData.Solo2 !== undefined ? rootData.Solo2 : rootData.soil2;
+  if (soil2Raw !== undefined) parseSoilToFloor(2, soil2Raw);
+  const temp2 = extractNum(rootData.Temp2 || rootData.Temperatura2);
+  if (temp2 !== null) FLOORS[2].temp = temp2;
+
+  // Sensores específicos do Andar 3 (se existirem)
+  const soil3Raw = rootData.Solo3 !== undefined ? rootData.Solo3 : rootData.soil3;
+  if (soil3Raw !== undefined) parseSoilToFloor(3, soil3Raw);
+  const temp3 = extractNum(rootData.Temp3 || rootData.Temperatura3);
+  if (temp3 !== null) FLOORS[3].temp = temp3;
 
   saveState();
   updateFloorNavLabels();
@@ -168,6 +124,17 @@ function onFirebaseUniversalData(rootData) {
   }
 }
 
+function parseSoilToFloor(floorId, rawVal) {
+  if (!FLOORS[floorId]) return;
+  if (typeof rawVal === 'string') {
+    const lower = rawVal.toLowerCase();
+    FLOORS[floorId].soil = (lower.includes('molhado') || lower.includes('umido')) ? 88 : (lower.includes('seco') ? 25 : 60);
+    FLOORS[floorId].soilStatusText = rawVal;
+  } else if (typeof rawVal === 'number') {
+    FLOORS[floorId].soil = (rawVal === 0) ? 90 : (rawVal <= 100 ? rawVal : Math.round(mapRange(rawVal, 3200, 1400, 0, 100)));
+  }
+}
+
 function mapRange(value, inMin, inMax, outMin, outMax) {
   return Math.min(100, Math.max(0, ((value - inMin) * (outMax - outMin)) / (inMax - inMin) + outMin));
 }
@@ -178,7 +145,6 @@ function onFirebaseFloorsUpdate(remoteFloors) {
 
   for (let f = 1; f <= 3; f++) {
     let floorData = null;
-    
     if (Array.isArray(remoteFloors)) {
       if (remoteFloors.length >= 4 && remoteFloors[f]) {
         floorData = remoteFloors[f];
@@ -193,14 +159,14 @@ function onFirebaseFloorsUpdate(remoteFloors) {
       FLOORS[f] = {
         ...FLOORS[f],
         ...floorData,
-        id: f // Mantém sempre o ID correto
+        id: f
       };
 
-      // Garante que nomes e cultivos não sejam herdados acidentalmente de outros andares
-      if (!FLOORS[f].name || (f === 3 && FLOORS[f].name === "Andar 2")) {
+      // Garante integridade do nome e cultivo de cada andar
+      if (!FLOORS[f].name || (f === 2 && FLOORS[f].name === "Andar 1") || (f === 3 && (FLOORS[f].name === "Andar 1" || FLOORS[f].name === "Andar 2"))) {
         FLOORS[f].name = `Andar ${f}`;
       }
-      if (!FLOORS[f].crop || (f === 3 && FLOORS[f].crop === "Cultivo 2" && FLOORS[2].crop === "Cultivo 2")) {
+      if (!FLOORS[f].crop || (f === 2 && FLOORS[f].crop === "Cultivo 1") || (f === 3 && (FLOORS[f].crop === "Cultivo 1" || FLOORS[f].crop === "Cultivo 2"))) {
         FLOORS[f].crop = `Cultivo ${f}`;
       }
     }
