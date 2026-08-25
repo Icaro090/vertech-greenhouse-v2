@@ -10,10 +10,10 @@
 
 const FIREBASE_DEFAULT_CONFIG = {
   apiKey: "AIzaSyClorHLEygcqMLGotWAaEdJ4L6EaBrgbfg",
-  authDomain: "http://vertechsenac.firebaseapp.com",
+  authDomain: "vertechsenac.firebaseapp.com",
   databaseURL: "https://vertechsenac-default-rtdb.firebaseio.com",
   projectId: "vertechsenac",
-  storageBucket: "http://vertechsenac.firebasestorage.app",
+  storageBucket: "vertechsenac.firebasestorage.app",
   messagingSenderId: "1234567890",
   appId: "1:1234567890:web:abcdef123456"
 };
@@ -38,8 +38,8 @@ function getFirebaseConfig() {
 function initFirebase() {
   const config = getFirebaseConfig();
   
-  // Verifica se o usuário já preencheu com credenciais válidas (não padrão)
-  if (!config.apiKey || config.apiKey.includes("AIzaSyClorHLEygcqMLGotWAaEdJ4L6EaBrgbfg")) {
+  // Verifica se o usuário preencheu credencial válida
+  if (!config.apiKey || config.apiKey.includes("SUA_API_KEY") || config.apiKey.length < 10) {
     console.info("ℹ️ Firebase em modo Simulação/Local. Configure suas credenciais para sincronização em nuvem.");
     updateFirebaseBadge(false, "Modo Local / Demo");
     return false;
