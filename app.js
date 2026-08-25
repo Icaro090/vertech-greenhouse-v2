@@ -51,19 +51,34 @@ const DEFAULT_FLOORS = {
 };
 
 // Load saved config or defaults with integrity check
-let FLOORS = JSON.parse(localStorage.getItem('vertech_floors')) || JSON.parse(JSON.stringify(DEFAULT_FLOORS));
+let storedFloors = null;
+try {
+  storedFloors = JSON.parse(localStorage.getItem('vertech_floors'));
+} catch (e) {}
 
-// Garante que cada andar tenha seus dados e nomes individuais corretos
-for (let f = 1; f <= 3; f++) {
-  if (!FLOORS[f] || typeof FLOORS[f] !== 'object') {
-    FLOORS[f] = JSON.parse(JSON.stringify(DEFAULT_FLOORS[f]));
-  }
-  FLOORS[f].id = f;
-  if (!FLOORS[f].name || (f === 3 && FLOORS[f].name === "Andar 2")) {
-    FLOORS[f].name = `Andar ${f}`;
-  }
-  if (!FLOORS[f].crop || (f === 3 && FLOORS[f].crop === "Cultivo 2" && FLOORS[2].crop === "Cultivo 2")) {
-    FLOORS[f].crop = `Cultivo ${f}`;
+let FLOORS = {
+  1: { id: 1, name: "Andar 1", crop: "Cultivo 1", emoji: "🌱", temp: 27.8, humidity: 31, soil: 85, threshold: 50, mode: 'auto', pump: false, ldr: 3181 },
+  2: { id: 2, name: "Andar 2", crop: "Cultivo 2", emoji: "🌱", temp: 26.5, humidity: 33, soil: 65, threshold: 55, mode: 'auto', pump: false, ldr: 3181 },
+  3: { id: 3, name: "Andar 3", crop: "Cultivo 3", emoji: "🌱", temp: 25.9, humidity: 35, soil: 70, threshold: 60, mode: 'auto', pump: false, ldr: 3181 }
+};
+
+// Se houver dados salvos válidos, mescla mantendo a integridade dos nomes dos andares
+if (storedFloors && typeof storedFloors === 'object') {
+  for (let f = 1; f <= 3; f++) {
+    if (storedFloors[f]) {
+      FLOORS[f] = {
+        ...FLOORS[f],
+        ...storedFloors[f],
+        id: f
+      };
+      // Corrige nomes se foram corrompidos com nomes de outros andares
+      if (!FLOORS[f].name || FLOORS[f].name === `Andar ${f === 1 ? 2 : 1}` || FLOORS[f].name === "Andar 1" && f !== 1 || FLOORS[f].name === "Andar 2" && f !== 2) {
+        FLOORS[f].name = `Andar ${f}`;
+      }
+      if (!FLOORS[f].crop || (f === 2 && FLOORS[f].crop === "Cultivo 1") || (f === 3 && (FLOORS[f].crop === "Cultivo 1" || FLOORS[f].crop === "Cultivo 2"))) {
+        FLOORS[f].crop = `Cultivo ${f}`;
+      }
+    }
   }
 }
 saveState();
