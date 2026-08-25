@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vertech - Estufa Vertical Inteligente</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Firebase SDK (Compat Version for Zero-Build Vanilla Deploy) -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-dark">
+
+  <!-- Interactive Background Canvas -->
+  <canvas id="bgCanvas" class="bg-interactive-canvas"></canvas>
+  <div class="mouse-glow-light" id="mouseGlow"></div>
+
+  <!-- Main Container -->
+  <div class="container">
+
+    <!-- Top Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-badge">
+          <i data-lucide="sprout"></i>
+        </div>
+        <div>
+          <h1 class="brand-title">VERTECH</h1>
+          <span class="brand-sub">Estufa Vertical Inteligente</span>
+        </div>
+      </div>
+
+      <!-- Firebase Cloud Status Badge (Clickable for quick config) -->
+      <button class="header-status" id="headerStatusBadge" onclick="openFirebaseConfigModal()" title="Clique para configurar Firebase">
+        <span class="status-dot dot-offline" id="headerStatusDot"></span>
+        <span class="status-text" id="headerStatusText">Modo Local / Demo</span>
+        <i data-lucide="cloud" class="status-cloud-icon"></i>
+      </button>
+    </header>
+
+    <!-- Floors Navigation (Clean & Dynamic) -->
+    <nav class="floors-nav" id="floorsNav">
+      <button class="floor-btn active" data-floor="1" onclick="switchFloor(1)">
+        <span class="floor-num">Andar 1</span>
+        <span class="floor-crop" id="navCrop1">🌱 Cultivo 1</span>
+      </button>
+      <button class="floor-btn" data-floor="2" onclick="switchFloor(2)">
+        <span class="floor-num">Andar 2</span>
+        <span class="floor-crop" id="navCrop2">🌱 Cultivo 2</span>
+      </button>
+      <button class="floor-btn" data-floor="3" onclick="switchFloor(3)">
+        <span class="floor-num">Andar 3</span>
+        <span class="floor-crop" id="navCrop3">🌱 Cultivo 3</span>
+      </button>
+    </nav>
+
+    <!-- Active Floor Header & Customization Card -->
+    <div class="card floor-header-card">
+      <div class="floor-info-main">
+        <div class="floor-title-group">
+          <span class="floor-pill" id="currentFloorPill">Andar 1</span>
+          <h2 class="floor-main-heading" id="currentFloorHeading">Andar 1</h2>
+        </div>
+        <div class="floor-crop-badge" id="currentCropBadge">
+          <span class="crop-emoji" id="currentCropEmoji">🌱</span>
+          <span class="crop-name" id="currentCropName">Cultivo 1</span>
+        </div>
+      </div>
+      <button class="btn-edit-floor" onclick="openFloorConfigModal()">
+        <i data-lucide="edit-3"></i>
+        <span>Editar Nome e Cultivo</span>
+      </button>
+    </div>
+
+    <!-- Main Content: Single Live Camera + Clean Controls -->
+    <main class="dashboard-grid">
+
+      <!-- LEFT: Single Live Camera Stream -->
+      <section class="card camera-card">
+        <div class="card-top">
+          <div class="card-title-group">
+            <i data-lucide="video" class="icon-accent"></i>
+            <h2 class="card-title">Câmera ao Vivo</h2>
+          </div>
+          <div class="cam-live-indicator">
+            <span class="rec-dot"></span>
+            <span class="live-tag">AO VIVO</span>
+          </div>
+        </div>
+
+        <!-- Camera Viewport (Single Clean Camera & Video Stream) -->
+        <div class="cam-viewport" id="camViewport">
+          <canvas id="cameraCanvas" width="640" height="400"></canvas>
+          <img id="espCamImg" class="esp-cam-img" style="display: none;" alt="ESP32-CAM Vídeo ao Vivo">
+          
+          <!-- Live Indicator Overlay -->
+          <div class="cam-overlay">
+            <div class="cam-rec" id="camRecBadge">
+              <span class="rec-dot"></span>
+              <span id="camFloorLabel">ANDAR 1 • VÍDEO AO VIVO</span>
+            </div>
+            <div class="cam-actions-group">
+              <button class="btn-snapshot btn-cam-stream-cfg" onclick="openCamStreamModal()" title="Configurar URL do Vídeo do ESP32-CAM">
+                <i data-lucide="video"></i>
+                <span>Vídeo ESP32</span>
+              </button>
+              <button class="btn-snapshot btn-cam-req" onclick="handleRequestEspPhoto()" title="Pedir nova foto ao ESP32-CAM">
+                <i data-lucide="refresh-cw"></i>
+                <span>Foto</span>
+              </button>
+              <button class="btn-snapshot" onclick="takeSnapshot()" title="Salvar snapshot do vídeo">
+                <i data-lucide="camera"></i>
+                <span>Salvar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Camera Status Footnote -->
+        <div class="cam-info-bar">
+          <span class="cam-source-badge" id="camSourceBadge">
+            <i data-lucide="video" id="camSourceIcon"></i> <span id="camSourceText">🌱 Simulação Gráfica</span>
+          </span>
+          <span class="cam-timestamp" id="camTimestamp">Aguardando ESP32-CAM</span>
+        </div>
+      </section>
+
+      <!-- RIGHT: Clean Sensors & Irrigation Panel -->
+      <section class="controls-column">
+
+        <!-- SENSORS ROW (Temperature & Soil Moisture) -->
+        <div class="sensors-row">
+          
+          <!-- 1. Temperatura -->
+          <div class="card sensor-card">
+            <div class="sensor-header">
+              <i data-lucide="thermometer" class="sensor-icon temp-icon"></i>
+              <span class="sensor-label">Temperatura</span>
+            </div>
+            <div class="sensor-value-row">
+              <span class="sensor-val" id="dispTemp">24.2</span>
+              <span class="sensor-unit">°C</span>
+            </div>
+            <div class="sensor-status" id="dispTempStatus">Ideal (20°C - 26°C)</div>
+          </div>
+
+          <!-- 2. Umidade do Solo -->
+          <div class="card sensor-card">
+            <div class="sensor-header">
+              <i data-lucide="droplets" class="sensor-icon soil-icon"></i>
+              <span class="sensor-label">Umidade do Solo</span>
+            </div>
+            <div class="sensor-value-row">
+              <span class="sensor-val" id="dispSoil">68</span>
+              <span class="sensor-unit">%</span>
+            </div>
+            <!-- Clean progress bar -->
+            <div class="clean-bar">
+              <div class="clean-bar-fill" id="soilBarFill" style="width: 68%;"></div>
+            </div>
+            <div class="sensor-status" id="dispSoilStatus" style="margin-top: 6px;">Umidade Adequada</div>
+          </div>
+
+        </div>
+
+        <!-- Telemetry Status Bar -->
+        <div class="telemetry-bar">
+          <span class="telemetry-dot dot-online" id="telemetryDot"></span>
+          <span class="telemetry-text" id="telemetryText">Sensores conectados via Firebase</span>
+        </div>
+
+        <!-- IRRIGATION CONTROL CARD -->
+        <div class="card irrigation-card">
+          <div class="card-top">
+            <div class="card-title-group">
+              <i data-lucide="waves" class="icon-accent-cyan"></i>
+              <h2 class="card-title">Controle de Irrigação</h2>
+            </div>
+
+            <!-- Auto vs Manual Toggle -->
+            <div class="mode-switch">
+              <button class="mode-switch-btn active" id="btnModeAuto" onclick="setIrrigationMode('auto')">
+                <i data-lucide="cpu"></i> Automática
+              </button>
+              <button class="mode-switch-btn" id="btnModeManual" onclick="setIrrigationMode('manual')">
+                <i data-lucide="user"></i> Manual (Dono)
+              </button>
+            </div>
+          </div>
+
+          <!-- MODE A: AUTOMATIC -->
+          <div class="mode-panel" id="panelAuto">
+            <div class="auto-description">
+              <p>O sistema aciona a bomba d'água automaticamente quando a umidade do solo cair abaixo de:</p>
+            </div>
+            
+            <div class="clean-slider-group">
+              <div class="slider-labels">
+                <span>Limite mínimo de umidade:</span>
+                <strong class="slider-val" id="lblThreshold">50%</strong>
+              </div>
+              <input type="range" id="sliderThreshold" min="30" max="75" value="50" class="minimal-slider" oninput="updateThreshold(this.value)">
+            </div>
+
+            <div class="auto-status-footer">
+              <span class="status-chip-green"><i data-lucide="check"></i> Monitoramento Automático Ativo</span>
+              <span class="auto-note" id="lblNextWatering">Regulação contínua</span>
+            </div>
+          </div>
+
+          <!-- MODE B: MANUAL -->
+          <div class="mode-panel" id="panelManual" style="display: none;">
+            <div class="manual-action-box">
+              
+              <!-- Real-time Pump Status Banner -->
+              <div class="pump-status-banner" id="pumpStatusBanner">
+                <div class="pump-status-left">
+                  <span class="pump-indicator-dot dot-offline" id="pumpIndicatorDot"></span>
+                  <span class="pump-status-title" id="pumpStatusTitle">Bomba Desligada</span>
+                </div>
+                <span class="pump-status-subtitle" id="pumpStatusSubtitle">ESP32 aguardando</span>
+              </div>
+
+              <!-- Main Toggle ON / OFF Button -->
+              <button class="btn-pump-toggle btn-pump-off" id="btnTogglePump" onclick="togglePump()">
+                <i data-lucide="power" class="btn-water-icon" id="pumpBtnIcon"></i>
+                <span id="btnTogglePumpText">LIGAR BOMBA D'ÁGUA</span>
+              </button>
+
+              <!-- Secondary Timed Pulse Button -->
+              <div class="manual-secondary-actions">
+                <button class="btn-pulse-water" id="btnPulseWater" onclick="triggerQuickPulseWatering(150)">
+                  <i data-lucide="droplet"></i>
+                  <span>Regar Rápido (150 mL)</span>
+                </button>
+              </div>
+
+              <div class="irrigation-progress" id="irrigationProgress" style="display: none;">
+                <div class="irrigation-progress-bar" id="irrigationProgressBar"></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- Modal: Floor & Fruits Configuration -->
+  <div class="modal" id="floorConfigModal" style="display: none;" onclick="closeFloorModalOnBackdrop(event)">
+    <div class="modal-box modal-config">
+      <div class="modal-top">
+        <div class="modal-title-wrap">
+          <i data-lucide="sliders-horizontal" class="icon-accent"></i>
+          <h3 id="modalConfigTitle">Configurar Andar</h3>
+        </div>
+        <button class="btn-close" onclick="closeFloorConfigModal()"><i data-lucide="x"></i></button>
+      </div>
+
+      <form id="floorConfigForm" onsubmit="saveFloorConfig(event)" class="config-form">
+        <div class="form-group">
+          <label for="inputFloorName">Nome do Andar:</label>
+          <input type="text" id="inputFloorName" class="form-input" placeholder="Ex: Andar 1 - Berçário" required>
+        </div>
+
+        <div class="form-group">
+          <label for="inputCropName">Tipo de Cultivo / Plantas:</label>
+          <input type="text" id="inputCropName" class="form-input" placeholder="Ex: Morangos, Alface, Tomate Cereja..." required>
+        </div>
+
+        <div class="form-group">
+          <label>Selecione um Ícone / Emoji:</label>
+          <div class="emoji-picker" id="emojiPicker">
+            <button type="button" class="emoji-btn" data-emoji="🍓">🍓</button>
+            <button type="button" class="emoji-btn" data-emoji="🍅">🍅</button>
+            <button type="button" class="emoji-btn" data-emoji="🥬">🥬</button>
+            <button type="button" class="emoji-btn" data-emoji="🌿">🌿</button>
+            <button type="button" class="emoji-btn" data-emoji="🫐">🫐</button>
+            <button type="button" class="emoji-btn" data-emoji="🌶️">🌶️</button>
+            <button type="button" class="emoji-btn" data-emoji="🥕">🥕</button>
+            <button type="button" class="emoji-btn active" data-emoji="🌱">🌱</button>
+          </div>
+        </div>
+
+        <div class="quick-presets">
+          <span class="preset-label">Sugestões rápidas:</span>
+          <div class="preset-chips">
+            <button type="button" class="preset-chip" onclick="applyPreset('🍓', 'Morangos')">🍓 Morangos</button>
+            <button type="button" class="preset-chip" onclick="applyPreset('🍅', 'Tomate Cereja')">🍅 Tomate</button>
+            <button type="button" class="preset-chip" onclick="applyPreset('🥬', 'Alface & Rúcula')">🥬 Alface</button>
+            <button type="button" class="preset-chip" onclick="applyPreset('🌿', 'Manjericão & Ervas')">🌿 Manjericão</button>
+            <button type="button" class="preset-chip" onclick="applyPreset('🌶️', 'Pimentas')">🌶️ Pimentas</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="resetCurrentFloorToDefault()">Restaurar Padrão</button>
+          <button type="button" class="btn-secondary" onclick="closeFloorConfigModal()">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Firebase Cloud Connection -->
+  <div class="modal" id="firebaseModal" style="display: none;" onclick="closeFirebaseModalOnBackdrop(event)">
+    <div class="modal-box modal-config">
+      <div class="modal-top">
+        <div class="modal-title-wrap">
+          <i data-lucide="cloud-cog" class="icon-accent-cyan"></i>
+          <h3>Conectar ao Firebase (Nuvem)</h3>
+        </div>
+        <button class="btn-close" onclick="closeFirebaseConfigModal()"><i data-lucide="x"></i></button>
+      </div>
+
+      <div class="firebase-help-text">
+        <p>Insira as credenciais do seu <strong>Firebase Realtime Database</strong> para sincronizar dados ao vivo com seus sensores e ESP32/Arduino:</p>
+      </div>
+
+      <form id="firebaseConfigForm" onsubmit="handleSaveFirebaseConfig(event)" class="config-form">
+        <div class="form-group">
+          <label for="fbApiKey">API Key:</label>
+          <input type="text" id="fbApiKey" class="form-input" placeholder="AIzaSy..." required>
+        </div>
+
+        <div class="form-group">
+          <label for="fbDatabaseUrl">Database URL (Realtime Database):</label>
+          <input type="url" id="fbDatabaseUrl" class="form-input" placeholder="https://seu-projeto-default-rtdb.firebaseio.com" required>
+        </div>
+
+        <div class="form-group">
+          <label for="fbProjectId">Project ID:</label>
+          <input type="text" id="fbProjectId" class="form-input" placeholder="seu-projeto-id" required>
+        </div>
+
+        <div class="form-group">
+          <label for="fbAuthDomain">Auth Domain (opcional):</label>
+          <input type="text" id="fbAuthDomain" class="form-input" placeholder="seu-projeto.firebaseapp.com">
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="resetToLocalDemo()">Usar Modo Demo</button>
+          <button type="submit" class="btn-primary">Conectar Firebase</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Video Stream Config -->
+  <div class="modal" id="camStreamModal" style="display: none;" onclick="closeCamModalOnBackdrop(event)">
+    <div class="modal-box modal-config">
+      <div class="modal-top">
+        <div class="modal-title-wrap">
+          <i data-lucide="video" class="icon-accent"></i>
+          <h3>Vídeo ao Vivo (ESP32-CAM Stream)</h3>
+        </div>
+        <button class="btn-close" onclick="closeCamStreamModal()"><i data-lucide="x"></i></button>
+      </div>
+
+      <div class="firebase-help-text">
+        <p>O <strong>ESP32-CAM</strong> transmite vídeo MJPEG em tempo real. Você pode conectar pelo IP local ou pelo endereço sincronizado via Firebase:</p>
+      </div>
+
+      <form id="camStreamForm" onsubmit="saveCamStreamUrl(event)" class="config-form">
+        <div class="form-group">
+          <label for="inputStreamUrl">URL do Stream de Vídeo (MJPEG):</label>
+          <input type="text" id="inputStreamUrl" class="form-input" placeholder="Ex: http://192.168.1.50:81/stream">
+          <span class="input-hint">Dica: O ESP32-CAM transmite em <code>http://[IP_DO_ESP32]:81/stream</code> ou <code>http://[IP_DO_ESP32]/stream</code></span>
+        </div>
+
+        <div class="quick-stream-options">
+          <button type="button" class="btn-secondary btn-sm" onclick="testLocalStream()">Testar Stream</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="clearStreamUrl()">Desconectar Vídeo</button>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeCamStreamModal()">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar & Conectar Vídeo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Snapshot Modal -->
+  <div class="modal" id="snapModal" style="display: none;" onclick="closeModalOnBackdrop(event)">
+    <div class="modal-box">
+      <div class="modal-top">
+        <h3 id="modalTitle">Foto Capturada</h3>
+        <button class="btn-close" onclick="closeModal()"><i data-lucide="x"></i></button>
+      </div>
+      <img id="modalImg" src="" alt="Captura da estufa">
+      <div class="modal-actions">
+        <a id="btnDownload" download="vertech-foto.jpg" class="btn-primary">Baixar Foto</a>
+        <button class="btn-secondary" onclick="closeModal()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts: Firebase Config first, then Main App -->
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

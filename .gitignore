@@ -1,0 +1,17 @@
+# Dependências e logs
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Variáveis locais e credenciais sensíveis
+*.local
+.env
+.env.local
+
+# Arquivo com senhas do ESP32 (se usar arquivo separado de credenciais)
+secrets.h
+
+# Arquivos do sistema
+.DS_Store
+Thumbs.db
