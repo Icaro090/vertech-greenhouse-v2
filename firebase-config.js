@@ -34,7 +34,7 @@ function getFirebaseConfig() {
   return FIREBASE_DEFAULT_CONFIG;
 }
 
-// Inicializa Firebase
+// Inicializa Firebase e conecta ao Realtime Database
 function initFirebase() {
   const config = getFirebaseConfig();
   
@@ -53,38 +53,116 @@ function initFirebase() {
     dbRef = db.ref('greenhouse');
     isFirebaseActive = true;
 
-    // Monitora conexão real com Firebase
+    console.log("🔥 Firebase inicializado com sucesso para o projeto:", config.projectId);
+
+    // 1. Monitora conexão real com Firebase
     const connectedRef = firebase.database().ref(".info/connected");
     connectedRef.on("value", (snap) => {
       if (snap.val() === true) {
+        console.log("🟢 Conexão com Firebase Realtime Database estabelecida!");
         updateFirebaseBadge(true, "Firebase Conectado");
       } else {
+        console.warn("🟡 Aguardando/Reconectando com Firebase...");
         updateFirebaseBadge(false, "Reconectando...");
       }
     });
 
-    // Escuta alterações em tempo real de todos os andares (sensores, estado da bomba e câmera)
+    // 2. Escuta alterações em tempo real no nó /greenhouse/floors
     dbRef.child('floors').on('value', (snapshot) => {
       const data = snapshot.val();
+      console.log("📡 Dados recebidos do Firebase (/greenhouse/floors):", data);
+      
       if (data && typeof onFirebaseFloorsUpdate === 'function') {
         onFirebaseFloorsUpdate(data);
+      } else if (!data) {
+        // Se o banco estiver vazio pela primeira vez, popula a estrutura inicial
+        console.info("🌱 Inicializando estrutura de dados no Firebase Realtime Database...");
+        seedInitialFirebaseData();
       }
     });
 
-    // Escuta câmera global se enviada na raiz
-    dbRef.child('camera').on('value', (snapshot) => {
-      const camData = snapshot.val();
-      if (camData && typeof onFirebaseCameraUpdate === 'function') {
-        onFirebaseCameraUpdate(camData);
+    // 3. Escuta alterações na raiz /greenhouse (para pegar telemetria geral, comandos e câmera)
+    dbRef.on('value', (snapshot) => {
+      const rootData = snapshot.val();
+      if (!rootData) return;
+
+      // Câmera
+      if (rootData.camera && typeof onFirebaseCameraUpdate === 'function') {
+        onFirebaseCameraUpdate(rootData.camera);
+      }
+
+      // Se floors foi enviado direto na raiz
+      if (rootData.floors && typeof onFirebaseFloorsUpdate === 'function') {
+        onFirebaseFloorsUpdate(rootData.floors);
       }
     });
 
     return true;
   } catch (err) {
-    console.error("Erro ao inicializar Firebase:", err);
+    console.error("❌ Erro ao inicializar Firebase:", err);
     updateFirebaseBadge(false, "Erro no Firebase");
     return false;
   }
+}
+
+// Popula o Firebase com a estrutura padrão inicial se o banco estiver vazio
+function seedInitialFirebaseData() {
+  if (!isFirebaseActive || !dbRef) return;
+
+  const initialPayload = {
+    floors: {
+      1: {
+        id: 1,
+        name: "Andar 1",
+        crop: "Cultivo 1",
+        emoji: "🌱",
+        temp: 24.2,
+        soil: 68,
+        threshold: 50,
+        mode: "auto",
+        pump: false,
+        lastUpdate: Date.now()
+      },
+      2: {
+        id: 2,
+        name: "Andar 2",
+        crop: "Cultivo 2",
+        emoji: "🌱",
+        temp: 22.5,
+        soil: 72,
+        threshold: 55,
+        mode: "auto",
+        pump: false,
+        lastUpdate: Date.now()
+      },
+      3: {
+        id: 3,
+        name: "Andar 3",
+        crop: "Cultivo 3",
+        emoji: "🌱",
+        temp: 23.8,
+        soil: 80,
+        threshold: 60,
+        mode: "auto",
+        pump: false,
+        lastUpdate: Date.now()
+      }
+    },
+    commands: {
+      water: {
+        floorId: 1,
+        action: "OFF",
+        status: "IDLE",
+        timestamp: Date.now()
+      }
+    }
+  };
+
+  dbRef.update(initialPayload).then(() => {
+    console.log("✅ Estrutura inicial do Vertech criada com sucesso no Firebase Realtime Database!");
+  }).catch(err => {
+    console.warn("⚠️ Aviso ao criar estrutura inicial no Firebase:", err);
+  });
 }
 
 // Atualiza o badge de status na interface

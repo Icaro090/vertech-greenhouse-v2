@@ -70,10 +70,12 @@ function onFirebaseFloorsUpdate(remoteFloors) {
   if (!remoteFloors) return;
 
   for (let f = 1; f <= 3; f++) {
-    if (remoteFloors[f]) {
+    // Procura por chave numérica direta ou indexada
+    const floorData = remoteFloors[f] || (Array.isArray(remoteFloors) ? (remoteFloors[f] || remoteFloors[f - 1]) : null);
+    if (floorData) {
       FLOORS[f] = {
         ...FLOORS[f],
-        ...remoteFloors[f]
+        ...floorData
       };
     }
   }
