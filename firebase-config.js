@@ -114,24 +114,45 @@ function updateFirebaseBadge(connected, text) {
 
 // Envia comando para ligar/desligar bomba diretamente no app_status/bomba
 function sendPumpCommandToFirebase(floorId, action) {
-  if (!isFirebaseActive) return;
+  if (!isFirebaseActive) {
+    console.warn("⚠️ Firebase não está ativo no momento.");
+    return;
+  }
   const isTurningOn = (action === "ON" || action === true);
+  const db = firebase.database();
 
-  firebase.database().ref('app_status').update({
-    bomba: isTurningOn
-  }).then(() => {
-    console.log(`⚡ [Firebase] app_status/bomba atualizado para: ${isTurningOn}`);
-  }).catch(err => {
-    console.warn("Erro ao atualizar bomba no Firebase:", err);
-  });
+  db.ref('app_status/bomba').set(isTurningOn)
+    .then(() => {
+      console.log(`✅ [Firebase SUCESSO] app_status/bomba atualizado para: ${isTurningOn}`);
+    })
+    .catch(err => {
+      console.error("❌ [Firebase ERRO AO LIGAR BOMBA]:", err);
+      if (err.message && err.message.toLowerCase().includes('permission_denied')) {
+        alert("🚨 Atenção: O Firebase bloqueou o comando de ligar a bomba (Permission Denied). Verifique na aba 'Regras' do Firebase se .write está configurado como true!");
+      }
+    });
+
+  db.ref('bomba').set(isTurningOn).catch(() => {});
 }
 
 // Envia comando para ligar/desligar iluminação no app_status/luz
 function sendLightCommandToFirebase(state) {
   if (!isFirebaseActive) return;
-  firebase.database().ref('app_status').update({
-    luz: Boolean(state)
-  });
+  const isTurningOn = Boolean(state);
+  const db = firebase.database();
+
+  db.ref('app_status/luz').set(isTurningOn)
+    .then(() => {
+      console.log(`✅ [Firebase SUCESSO] app_status/luz atualizado para: ${isTurningOn}`);
+    })
+    .catch(err => {
+      console.error("❌ [Firebase ERRO AO LIGAR LUZ]:", err);
+      if (err.message && err.message.toLowerCase().includes('permission_denied')) {
+        alert("🚨 Atenção: O Firebase bloqueou o comando da iluminação (Permission Denied). Verifique na aba 'Regras' do Firebase se .write está configurado como true!");
+      }
+    });
+
+  db.ref('luz').set(isTurningOn).catch(() => {});
 }
 
 function syncFloorToFirebase(floorId, floorData) {
