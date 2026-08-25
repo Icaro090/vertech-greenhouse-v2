@@ -63,14 +63,93 @@ function saveState() {
   localStorage.setItem('vertech_floors', JSON.stringify(FLOORS));
 }
 
+let hasReceivedRealFirebaseData = false;
+
 // ==========================================================================
 // 2. FIREBASE REALTIME DATABASE SYNC RECEIVER
 // ==========================================================================
-function onFirebaseFloorsUpdate(remoteFloors) {
-  if (!remoteFloors) return;
+function onFirebaseUniversalData(rootData) {
+  if (!rootData || typeof rootData !== 'object') return;
+  hasReceivedRealFirebaseData = true;
+
+  console.log("📥 Processando dados do Firebase:", rootData);
+
+  // 1. Se contém greenhouse ou floors embutido
+  if (rootData.greenhouse) {
+    if (rootData.greenhouse.floors) onFirebaseFloorsUpdate(rootData.greenhouse.floors);
+    if (rootData.greenhouse.camera) onFirebaseCameraUpdate(rootData.greenhouse.camera);
+  }
+  if (rootData.floors) {
+    onFirebaseFloorsUpdate(rootData.floors);
+  }
+
+  // 2. Extração inteligente de chaves enviadas diretamente pelo ESP32
+  const extractNum = (val) => {
+    if (typeof val === 'number') return val;
+    if (typeof val === 'string') {
+      const match = val.match(/[-+]?[0-9]*\.?[0-9]+/);
+      if (match) return parseFloat(match[0]);
+    }
+    return null;
+  };
+
+  const temp = extractNum(rootData.Temperatura || rootData.temperatura || rootData.Temp || rootData.temp);
+  const humidity = extractNum(rootData['Umidade do ar'] || rootData.Umidade || rootData.umidade || rootData.Humidity || rootData.humidity);
+  const soilRaw = rootData.Solo !== undefined ? rootData.Solo : (rootData.solo !== undefined ? rootData.solo : rootData.soil);
+  const ldr = rootData.LDR !== undefined ? rootData.LDR : (rootData.ldr !== undefined ? rootData.ldr : rootData.Ldr);
+  const pumpStr = rootData.Bomba !== undefined ? rootData.Bomba : (rootData.bomba !== undefined ? rootData.bomba : rootData.pump);
+  const lightStr = rootData.Iluminacao !== undefined ? rootData.Iluminacao : (rootData.iluminacao !== undefined ? rootData.iluminacao : rootData.light);
 
   for (let f = 1; f <= 3; f++) {
-    // Procura por chave numérica direta ou indexada
+    if (temp !== null) FLOORS[f].temp = temp;
+    if (humidity !== null) FLOORS[f].humidity = humidity;
+    
+    if (soilRaw !== undefined) {
+      if (typeof soilRaw === 'string') {
+        const lower = soilRaw.toLowerCase();
+        FLOORS[f].soil = (lower.includes('molhado') || lower.includes('umido')) ? 88 : (lower.includes('seco') ? 22 : (extractNum(soilRaw) || 60));
+        FLOORS[f].soilStatusText = soilRaw;
+      } else {
+        const num = extractNum(soilRaw);
+        if (num !== null) {
+          // Se 0 significa molhado na calibração digital
+          FLOORS[f].soil = (num === 0) ? 90 : (num <= 100 ? num : Math.round(mapRange(num, 3200, 1400, 0, 100)));
+        }
+      }
+    }
+
+    if (ldr !== undefined) FLOORS[f].ldr = ldr;
+    if (lightStr !== undefined) FLOORS[f].light = (typeof lightStr === 'string') ? (lightStr.toUpperCase().includes('LIGADA') || lightStr.toUpperCase().includes('ON')) : Boolean(lightStr);
+    if (pumpStr !== undefined) {
+      FLOORS[f].pump = (typeof pumpStr === 'string') ? (pumpStr.toUpperCase().includes('LIGADA') || pumpStr.toUpperCase().includes('ON')) : Boolean(pumpStr);
+    }
+  }
+
+  saveState();
+  updateFloorNavLabels();
+  updateSensorsUI();
+  updatePumpUI();
+  updateCameraView();
+
+  const teleDot = document.getElementById('telemetryDot');
+  const teleText = document.getElementById('telemetryText');
+  if (teleDot && teleText) {
+    teleDot.className = "telemetry-dot dot-online";
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    teleText.textContent = `ESP32 ao Vivo • Atualizado às ${timeStr}`;
+  }
+}
+
+function mapRange(value, inMin, inMax, outMin, outMax) {
+  return Math.min(100, Math.max(0, ((value - inMin) * (outMax - outMin)) / (inMax - inMin) + outMin));
+}
+
+function onFirebaseFloorsUpdate(remoteFloors) {
+  if (!remoteFloors) return;
+  hasReceivedRealFirebaseData = true;
+
+  for (let f = 1; f <= 3; f++) {
     const floorData = remoteFloors[f] || (Array.isArray(remoteFloors) ? (remoteFloors[f] || remoteFloors[f - 1]) : null);
     if (floorData) {
       FLOORS[f] = {
@@ -92,7 +171,7 @@ function onFirebaseFloorsUpdate(remoteFloors) {
     teleDot.className = "telemetry-dot dot-online";
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    teleText.textContent = `ESP32 conectado • Sincronizado às ${timeStr}`;
+    teleText.textContent = `ESP32 Conectado • Sincronizado às ${timeStr}`;
   }
 }
 
@@ -535,26 +614,61 @@ function updateSensorsUI() {
 
   const tempVal = document.getElementById('dispTemp');
   const tempStatus = document.getElementById('dispTempStatus');
+  const airVal = document.getElementById('dispAirHumidity');
+  const airStatus = document.getElementById('dispAirStatus');
   const soilVal = document.getElementById('dispSoil');
   const soilBar = document.getElementById('soilBarFill');
   const soilStatus = document.getElementById('dispSoilStatus');
+  const ldrVal = document.getElementById('dispLdr');
+  const ldrStatus = document.getElementById('dispLdrStatus');
 
-  if (tempVal) tempVal.textContent = floor.temp.toFixed(1);
+  // 1. Temperatura
+  if (tempVal) tempVal.textContent = floor.temp ? floor.temp.toFixed(1) : '--';
   if (tempStatus) {
     if (floor.temp < 18) tempStatus.textContent = "Frio (Abaixo de 18°C)";
     else if (floor.temp > 28) tempStatus.textContent = "Calor (Acima de 28°C)";
     else tempStatus.textContent = "Temperatura Ideal (20°C - 26°C)";
   }
 
-  if (soilVal) soilVal.textContent = Math.round(floor.soil);
-  if (soilBar) soilBar.style.width = `${Math.min(100, Math.max(0, Math.round(floor.soil)))}%`;
+  // 2. Umidade do Ar (DHT)
+  if (airVal) airVal.textContent = floor.humidity ? floor.humidity.toFixed(0) : '--';
+  if (airStatus) {
+    if (floor.humidity && floor.humidity < 40) airStatus.textContent = "Ar Seco (Abaixo de 40%)";
+    else if (floor.humidity && floor.humidity > 70) airStatus.textContent = "Ar Úmido";
+    else airStatus.textContent = "Umidade Relativa do Ar";
+  }
+
+  // 3. Umidade do Solo
+  if (soilVal) soilVal.textContent = floor.soil !== undefined ? Math.round(floor.soil) : '--';
+  if (soilBar) soilBar.style.width = `${Math.min(100, Math.max(0, Math.round(floor.soil || 0)))}%`;
   if (soilStatus) {
-    if (floor.soil < floor.threshold) {
-      soilStatus.textContent = "🚨 Solo Seco - Irrigação Necessária";
+    if (floor.soilStatusText) {
+      soilStatus.textContent = `Status: ${floor.soilStatusText}`;
+    } else if (floor.soil < floor.threshold) {
+      soilStatus.textContent = "🚨 Solo Seco - Irrigar";
       soilStatus.style.color = "#f87171";
     } else {
-      soilStatus.textContent = "Umidade Adequada";
+      soilStatus.textContent = "Solo Molhado / Úmido";
       soilStatus.style.color = "#34d399";
+    }
+  }
+
+  // 4. Sensor de Luz LDR
+  if (ldrVal) {
+    if (floor.ldr !== undefined) {
+      ldrVal.textContent = floor.ldr;
+    } else {
+      ldrVal.textContent = "--";
+    }
+  }
+  if (ldrStatus) {
+    if (floor.ldr !== undefined) {
+      const ldrNum = typeof floor.ldr === 'number' ? floor.ldr : parseInt(floor.ldr);
+      if (!isNaN(ldrNum)) {
+        ldrStatus.textContent = ldrNum > 2000 ? "☀️ Ambiente Claro" : "🌙 Ambiente Escuro";
+      } else {
+        ldrStatus.textContent = String(floor.ldr);
+      }
     }
   }
 }
@@ -948,6 +1062,9 @@ function closeModalOnBackdrop(e) {
 // 10. REAL-TIME SENSORS ENGINE (SIMULAÇÃO LOCAL QUANDO SEM HARDWARE)
 // ==========================================================================
 setInterval(() => {
+  // Se o Firebase estiver ativo ou já estiver recebendo dados reais do ESP32, NÃO simula dados aleatórios!
+  if (isFirebaseActive || hasReceivedRealFirebaseData) return;
+
   for (let f = 1; f <= 3; f++) {
     const fl = FLOORS[f];
     

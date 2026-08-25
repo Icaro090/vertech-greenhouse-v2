@@ -136,8 +136,8 @@
       <!-- RIGHT: Clean Sensors & Irrigation Panel -->
       <section class="controls-column">
 
-        <!-- SENSORS ROW (Temperature & Soil Moisture) -->
-        <div class="sensors-row">
+        <!-- SENSORS ROW (Temperature, Air Humidity, Soil Moisture, LDR) -->
+        <div class="sensors-grid">
           
           <!-- 1. Temperatura -->
           <div class="card sensor-card">
@@ -146,27 +146,51 @@
               <span class="sensor-label">Temperatura</span>
             </div>
             <div class="sensor-value-row">
-              <span class="sensor-val" id="dispTemp">24.2</span>
+              <span class="sensor-val" id="dispTemp">--</span>
               <span class="sensor-unit">°C</span>
             </div>
-            <div class="sensor-status" id="dispTempStatus">Ideal (20°C - 26°C)</div>
+            <div class="sensor-status" id="dispTempStatus">Aguardando ESP32</div>
           </div>
 
-          <!-- 2. Umidade do Solo -->
+          <!-- 2. Umidade do Ar -->
+          <div class="card sensor-card">
+            <div class="sensor-header">
+              <i data-lucide="cloud-rain" class="sensor-icon air-icon"></i>
+              <span class="sensor-label">Umidade do Ar</span>
+            </div>
+            <div class="sensor-value-row">
+              <span class="sensor-val" id="dispAirHumidity">--</span>
+              <span class="sensor-unit">%</span>
+            </div>
+            <div class="sensor-status" id="dispAirStatus">Ambiente</div>
+          </div>
+
+          <!-- 3. Umidade do Solo -->
           <div class="card sensor-card">
             <div class="sensor-header">
               <i data-lucide="droplets" class="sensor-icon soil-icon"></i>
               <span class="sensor-label">Umidade do Solo</span>
             </div>
             <div class="sensor-value-row">
-              <span class="sensor-val" id="dispSoil">68</span>
-              <span class="sensor-unit">%</span>
+              <span class="sensor-val" id="dispSoil">--</span>
+              <span class="sensor-unit" id="dispSoilUnit">%</span>
             </div>
-            <!-- Clean progress bar -->
             <div class="clean-bar">
-              <div class="clean-bar-fill" id="soilBarFill" style="width: 68%;"></div>
+              <div class="clean-bar-fill" id="soilBarFill" style="width: 0%;"></div>
             </div>
-            <div class="sensor-status" id="dispSoilStatus" style="margin-top: 6px;">Umidade Adequada</div>
+            <div class="sensor-status" id="dispSoilStatus" style="margin-top: 6px;">Monitoramento</div>
+          </div>
+
+          <!-- 4. Sensor de Luz (LDR) -->
+          <div class="card sensor-card">
+            <div class="sensor-header">
+              <i data-lucide="sun" class="sensor-icon sun-icon"></i>
+              <span class="sensor-label">Luz (LDR)</span>
+            </div>
+            <div class="sensor-value-row">
+              <span class="sensor-val" id="dispLdr" style="font-size: 1.6rem;">--</span>
+            </div>
+            <div class="sensor-status" id="dispLdrStatus">Claro / Escuro</div>
           </div>
 
         </div>

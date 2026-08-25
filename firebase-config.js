@@ -39,7 +39,7 @@ function initFirebase() {
   const config = getFirebaseConfig();
   
   // Verifica se o usuário preencheu credencial válida
-  if (!config.apiKey || config.apiKey.includes("SUA_API_KEY") || config.apiKey.length < 10) {
+  if (!config.apiKey || config.apiKey === "SUA_API_KEY_AQUI" || config.apiKey.length < 15) {
     console.info("ℹ️ Firebase em modo Simulação/Local. Configure suas credenciais para sincronização em nuvem.");
     updateFirebaseBadge(false, "Modo Local / Demo");
     return false;
@@ -59,41 +59,30 @@ function initFirebase() {
     const connectedRef = firebase.database().ref(".info/connected");
     connectedRef.on("value", (snap) => {
       if (snap.val() === true) {
-        console.log("🟢 Conexão com Firebase Realtime Database estabelecida!");
+        console.log("🟢 Conexão com Firebase Realtime Database estabelecida com sucesso!");
         updateFirebaseBadge(true, "Firebase Conectado");
       } else {
-        console.warn("🟡 Aguardando/Reconectando com Firebase...");
+        console.warn("🟡 Aguardando conexão com Firebase Realtime Database...");
         updateFirebaseBadge(false, "Reconectando...");
       }
     });
 
-    // 2. Escuta alterações em tempo real no nó /greenhouse/floors
-    dbRef.child('floors').on('value', (snapshot) => {
-      const data = snapshot.val();
-      console.log("📡 Dados recebidos do Firebase (/greenhouse/floors):", data);
-      
-      if (data && typeof onFirebaseFloorsUpdate === 'function') {
-        onFirebaseFloorsUpdate(data);
-      } else if (!data) {
-        // Se o banco estiver vazio pela primeira vez, popula a estrutura inicial
-        console.info("🌱 Inicializando estrutura de dados no Firebase Realtime Database...");
-        seedInitialFirebaseData();
+    // 2. Escuta a RAIZ INTEIRA do Firebase ('/') para capturar qualquer formato enviado pelo ESP32
+    db.ref('/').on('value', (snapshot) => {
+      const rootData = snapshot.val();
+      if (!rootData) return;
+      console.log("📡 Dados recebidos da Raiz do Firebase (/):", rootData);
+
+      if (typeof onFirebaseUniversalData === 'function') {
+        onFirebaseUniversalData(rootData);
       }
     });
 
-    // 3. Escuta alterações na raiz /greenhouse (para pegar telemetria geral, comandos e câmera)
-    dbRef.on('value', (snapshot) => {
-      const rootData = snapshot.val();
-      if (!rootData) return;
-
-      // Câmera
-      if (rootData.camera && typeof onFirebaseCameraUpdate === 'function') {
-        onFirebaseCameraUpdate(rootData.camera);
-      }
-
-      // Se floors foi enviado direto na raiz
-      if (rootData.floors && typeof onFirebaseFloorsUpdate === 'function') {
-        onFirebaseFloorsUpdate(rootData.floors);
+    // 3. Escuta alterações no nó /greenhouse/floors
+    dbRef.child('floors').on('value', (snapshot) => {
+      const data = snapshot.val();
+      if (data && typeof onFirebaseFloorsUpdate === 'function') {
+        onFirebaseFloorsUpdate(data);
       }
     });
 
