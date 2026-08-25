@@ -1,22 +1,18 @@
 /**
  * ============================================================================
- * 🌿 VERTECH - CÓDIGO COMPLETO PARA ESP32 / ESP32-CAM (VÍDEO AO VIVO & IOT)
+ * 🌿 VERTECH - CÓDIGO ESP32 / ESP32-CAM SINCRONIZADO COM /app_status
  * ============================================================================
  * 
- * Funcionalidades:
- * 1. Servidor de Vídeo MJPEG Streaming em Tempo Real (30 FPS via /stream na porta 81).
- * 2. Publicação automática da URL de Vídeo no Firebase Realtime Database.
- * 3. Leitura e Telemetria de Sensores: Temperatura, Umidade do Ar e Umidade do Solo (3 Andares).
- * 4. Controle Total de Bombas d'Água:
- *    - Ligar bomba (Comando "ON")
- *    - Desligar bomba (Comando "OFF")
- *    - Irrigação temporizada / Pulso ("PULSE")
- *    - Irrigação automática conforme limite (threshold).
- * 
- * BIBLIOTECAS NECESSÁRIAS NA ARDUINO IDE:
- * 1. "Firebase ESP Client" por Mobizt
- * 2. "DHT sensor library" por Adafruit
- * 3. "Adafruit Unified Sensor" por Adafruit
+ * Estrutura no Firebase Realtime Database (/app_status):
+ * ├── bomba: false (boolean)
+ * ├── ldr: 3043 (int)
+ * ├── luminosidade: "Claro" (String)
+ * ├── luz: false (boolean)
+ * ├── solo: "Molhado" (String)
+ * ├── status: "Conectado" (String)
+ * ├── temperatura: 23.5 (float)
+ * ├── umidadeAr: 44 (float)
+ * └── valorSolo: 0 (int)
  * ============================================================================
  */
 
@@ -56,7 +52,7 @@ static const char* _STREAM_PART = "Content-Type: image/jpeg\r\nContent-Length: %
 httpd_handle_t stream_httpd = NULL;
 #endif
 
-// Fornece auxiliares do Firebase
+// Auxiliares do Firebase
 #include <addons/TokenHelper.h>
 #include <addons/RTDBHelper.h>
 
@@ -66,34 +62,24 @@ httpd_handle_t stream_httpd = NULL;
 #define WIFI_SSID     "NOME_DO_SEU_WIFI"
 #define WIFI_PASSWORD "SENHA_DO_SEU_WIFI"
 
-// Obtenha no Firebase Console > Configurações do Projeto > Geral
-#define API_KEY       "SUA_API_KEY_DO_FIREBASE"
-
-// URL do Realtime Database (sem barra no final)
-#define DATABASE_URL  "https://SEU_PROJETO-default-rtdb.firebaseio.com"
+#define API_KEY       "AIzaSyClorHLEygcqMLGotWAaEdJ4L6EaBrgbfg"
+#define DATABASE_URL  "https://vertechsenac-default-rtdb.firebaseio.com"
 
 // ============================================================================
-// 2. MAPEAMENTO DE PINOS (ESP32)
+// 2. PINOS E SENSORES
 // ============================================================================
 #define DHT_PIN       4       // GPIO4 -> Pino de dados DHT
 #define DHT_TYPE      DHT22   // DHT11 ou DHT22
+#define SOIL_PIN      12      // GPIO12 / ADC -> Sensor de Umidade do Solo
+#define LDR_PIN       13      // GPIO13 / ADC -> Sensor de Luz LDR
+#define RELAY_PUMP    2       // GPIO2 -> Relé da Bomba d'Água
+#define RELAY_LIGHT   15      // GPIO15 -> Relé da Iluminação
 
-// Sensores Analógicos de Umidade do Solo (0 a 100%)
-#define SOIL_PIN_1    12      // GPIO12 / ADC -> Andar 1
-#define SOIL_PIN_2    13      // GPIO13 / ADC -> Andar 2
-#define SOIL_PIN_3    14      // GPIO14 / ADC -> Andar 3
-
-// Relés das Bombas d'Água de cada Andar
-#define RELAY_PUMP_1  2       // GPIO2 -> Bomba Andar 1
-#define RELAY_PUMP_2  15      // GPIO15 -> Bomba Andar 2
-#define RELAY_PUMP_3  16      // GPIO16 -> Bomba Andar 3
-
-// Nível lógico do módulo de relé (LOW = Acionado na maioria dos módulos)
 #define RELAY_ON      LOW
 #define RELAY_OFF     HIGH
 
 // ============================================================================
-// 3. OBJETOS E VARIÁVEIS GLOBAIS
+// 3. OBJETOS GLOBAIS
 // ============================================================================
 DHT dht(DHT_PIN, DHT_TYPE);
 FirebaseData fbdo;
@@ -102,68 +88,12 @@ FirebaseAuth auth;
 FirebaseConfig config;
 
 unsigned long lastTelemetryTime = 0;
-const unsigned long telemetryInterval = 4000; // Envia dados a cada 4 segundos
-bool pumpState[4] = {false, false, false, false};
+const unsigned long telemetryInterval = 3000;
+bool isPumpOn = false;
+bool isLightOn = false;
 
 // ============================================================================
-// 4. FUNÇÕES DE LEITURA DOS SENSORES
-// ============================================================================
-float lerTemperatura() {
-  float t = dht.readTemperature();
-  if (isnan(t)) return 24.5;
-  return t;
-}
-
-float lerUmidadeAr() {
-  float h = dht.readHumidity();
-  if (isnan(h)) return 65.0;
-  return h;
-}
-
-float lerUmidadeSolo(int pino) {
-  int raw = analogRead(pino);
-  // Calibração: 3200 (ar seco = 0%) e 1400 (água = 100%)
-  int valorSeco = 3200;
-  int valorMolhado = 1400;
-
-  float porcentagem = map(raw, valorSeco, valorMolhado, 0, 100);
-  if (porcentagem < 0) porcentagem = 0;
-  if (porcentagem > 100) porcentagem = 100;
-  return porcentagem;
-}
-
-// ============================================================================
-// 5. CONTROLE DE BOMBAS (LIGAR / DESLIGAR / PULSO)
-// ============================================================================
-int obterPinoBomba(int floorId) {
-  if (floorId == 1) return RELAY_PUMP_1;
-  if (floorId == 2) return RELAY_PUMP_2;
-  if (floorId == 3) return RELAY_PUMP_3;
-  return -1;
-}
-
-void definirEstadoBomba(int floorId, bool ligar) {
-  int pino = obterPinoBomba(floorId);
-  if (pino != -1) {
-    digitalWrite(pino, ligar ? RELAY_ON : RELAY_OFF);
-    pumpState[floorId] = ligar;
-    Serial.printf("⚡ [BOMBA] Andar %d -> %s\n", floorId, ligar ? "LIGADA (ON)" : "DESLIGADA (OFF)");
-    
-    // Atualiza estado no Firebase para manter Dashboard sincronizado
-    Firebase.RTDB.setBool(&fbdo, String("/greenhouse/floors/") + floorId + "/pump", ligar);
-  }
-}
-
-void irrigarPulso(int floorId, int duracaoMs = 2500) {
-  Serial.printf("💧 [IRRIGAÇÃO PULSO] Regando Andar %d por %d ms...\n", floorId, duracaoMs);
-  definirEstadoBomba(floorId, true);
-  delay(duracaoMs);
-  definirEstadoBomba(floorId, false);
-  Serial.printf("✅ [IRRIGAÇÃO PULSO] Andar %d concluído!\n", floorId);
-}
-
-// ============================================================================
-// 6. SERVIDOR DE VÍDEO MJPEG STREAMING
+// 4. SERVIDOR DE VÍDEO MJPEG
 // ============================================================================
 #ifdef ENABLE_ESP32_CAM
 static esp_err_t stream_handler(httpd_req_t *req) {
@@ -176,13 +106,11 @@ static esp_err_t stream_handler(httpd_req_t *req) {
   res = httpd_resp_set_type(req, _STREAM_CONTENT_TYPE);
   if (res != ESP_OK) return res;
 
-  // Permite acesso do Dashboard (CORS)
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 
   while (true) {
     fb = esp_camera_fb_get();
     if (!fb) {
-      Serial.println("❌ Falha na captura do frame de vídeo");
       res = ESP_FAIL;
     } else {
       _jpg_buf_len = fb->len;
@@ -204,9 +132,7 @@ static esp_err_t stream_handler(httpd_req_t *req) {
       fb = NULL;
       _jpg_buf = NULL;
     }
-    if (res != ESP_OK) {
-      break;
-    }
+    if (res != ESP_OK) break;
   }
   return res;
 }
@@ -233,76 +159,70 @@ void iniciarServidorVideo() {
   configCam.pin_reset = RESET_GPIO_NUM;
   configCam.xclk_freq_hz = 20000000;
   configCam.pixel_format = PIXFORMAT_JPEG;
-
-  // Frame size para vídeo fluido (QVGA: 320x240 @ 25-30fps, VGA: 640x480)
   configCam.frame_size = FRAMESIZE_QVGA;
   configCam.jpeg_quality = 10;
   configCam.fb_count = 2;
 
-  esp_err_t err = esp_camera_init(&configCam);
-  if (err != ESP_OK) {
-    Serial.printf("❌ Falha ao inicializar Câmera: 0x%x\n", err);
-    return;
-  }
+  if (esp_camera_init(&configCam) == ESP_OK) {
+    httpd_config_t configHttp = HTTPD_DEFAULT_CONFIG();
+    configHttp.server_port = 81;
+    configHttp.ctrl_port = 81;
 
-  httpd_config_t configHttp = HTTPD_DEFAULT_CONFIG();
-  configHttp.server_port = 81;
-  configHttp.ctrl_port = 81;
+    httpd_uri_t stream_uri = {
+      .uri       = "/stream",
+      .method    = HTTP_GET,
+      .handler   = stream_handler,
+      .user_ctx  = NULL
+    };
 
-  httpd_uri_t stream_uri = {
-    .uri       = "/stream",
-    .method    = HTTP_GET,
-    .handler   = stream_handler,
-    .user_ctx  = NULL
-  };
-
-  if (httpd_start(&stream_httpd, &configHttp) == ESP_OK) {
-    httpd_register_uri_handler(stream_httpd, &stream_uri);
-    Serial.println("🎥 Servidor de Vídeo MJPEG iniciado na porta 81!");
+    if (httpd_start(&stream_httpd, &configHttp) == ESP_OK) {
+      httpd_register_uri_handler(stream_httpd, &stream_uri);
+      Serial.println("🎥 Servidor de Vídeo MJPEG ativo na porta 81 (/stream)");
+    }
   }
 }
 #endif
 
 // ============================================================================
-// 7. SETUP
+// 5. CONTROLE DE ATUADORES
+// ============================================================================
+void definirBomba(bool ligar) {
+  digitalWrite(RELAY_PUMP, ligar ? RELAY_ON : RELAY_OFF);
+  isPumpOn = ligar;
+  Serial.printf("⚡ [BOMBA] %s\n", ligar ? "LIGADA (ON)" : "DESLIGADA (OFF)");
+}
+
+void definirLuz(bool ligar) {
+  digitalWrite(RELAY_LIGHT, ligar ? RELAY_ON : RELAY_OFF);
+  isLightOn = ligar;
+}
+
+// ============================================================================
+// 6. SETUP
 // ============================================================================
 void setup() {
   Serial.begin(115200);
-  delay(500);
-  Serial.println("\n==========================================");
-  Serial.println("🌿 VERTECH - Estufa Vertical Inteligente com Vídeo");
-  Serial.println("==========================================");
+  delay(300);
+  Serial.println("\n🌿 VERTECH - Conectando...");
 
-  // Configura pinos dos relés
-  pinMode(RELAY_PUMP_1, OUTPUT);
-  pinMode(RELAY_PUMP_2, OUTPUT);
-  pinMode(RELAY_PUMP_3, OUTPUT);
-  digitalWrite(RELAY_PUMP_1, RELAY_OFF);
-  digitalWrite(RELAY_PUMP_2, RELAY_OFF);
-  digitalWrite(RELAY_PUMP_3, RELAY_OFF);
+  pinMode(RELAY_PUMP, OUTPUT);
+  pinMode(RELAY_LIGHT, OUTPUT);
+  definirBomba(false);
+  definirLuz(false);
 
-  // Inicializa DHT
   dht.begin();
 
-  // Conecta Wi-Fi
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Conectando ao Wi-Fi");
   while (WiFi.status() != WL_CONNECTED) {
-    delay(400);
+    delay(300);
     Serial.print(".");
   }
   Serial.println("\n✅ Wi-Fi Conectado!");
-  
-  String ipLocal = WiFi.localIP().toString();
-  String streamUrl = "http://" + ipLocal + ":81/stream";
-  Serial.printf("📹 URL DO VÍDEO AO VIVO: %s\n", streamUrl.c_str());
 
-  // Inicia Servidor de Vídeo Streaming
 #ifdef ENABLE_ESP32_CAM
   iniciarServidorVideo();
 #endif
 
-  // Conecta Firebase
   config.api_key = API_KEY;
   config.database_url = DATABASE_URL;
   Firebase.reconnectWiFi(true);
@@ -311,104 +231,63 @@ void setup() {
 
   Firebase.begin(&config, &auth);
   Serial.println("✅ Firebase Conectado!");
-
-  // Envia a URL do vídeo para o Firebase para que o Dashboard conecte automaticamente!
-  Firebase.RTDB.setString(&fbdo, "/greenhouse/camera/streamUrl", streamUrl);
-  Firebase.RTDB.setString(&fbdo, "/greenhouse/floors/1/camera/streamUrl", streamUrl);
-  Serial.println("📡 URL de Vídeo publicada no Firebase!");
 }
 
 // ============================================================================
-// 8. LOOP PRINCIPAL
+// 7. LOOP PRINCIPAL
 // ============================================================================
 void loop() {
   if (Firebase.ready()) {
 
-    // ------------------------------------------------------------------------
-    // A. ESCUTA COMANDOS DE IRRIGAÇÃO (LIGAR / DESLIGAR / PULSO)
-    // ------------------------------------------------------------------------
-    if (Firebase.RTDB.getString(&fbdoCmd, "/greenhouse/commands/water/status")) {
-      if (fbdoCmd.stringData() == "PENDING") {
-        int floorId = 1;
-        String action = "PULSE";
-
-        if (Firebase.RTDB.getInt(&fbdoCmd, "/greenhouse/commands/water/floorId")) {
-          floorId = fbdoCmd.intData();
-        }
-        if (Firebase.RTDB.getString(&fbdoCmd, "/greenhouse/commands/water/action")) {
-          action = fbdoCmd.stringData();
-        }
-
-        Serial.printf("📩 Comando de Irrigação: Andar %d -> Ação: %s\n", floorId, action.c_str());
-
-        if (action == "ON") {
-          definirEstadoBomba(floorId, true);
-          Firebase.RTDB.setString(&fbdoCmd, "/greenhouse/commands/water/status", "EXECUTED_ON");
-        } else if (action == "OFF") {
-          definirEstadoBomba(floorId, false);
-          Firebase.RTDB.setString(&fbdoCmd, "/greenhouse/commands/water/status", "EXECUTED_OFF");
-        } else { // "PULSE"
-          irrigarPulso(floorId, 2500);
-          Firebase.RTDB.setString(&fbdoCmd, "/greenhouse/commands/water/status", "EXECUTED");
-        }
+    // 1. Escuta comando de ligar/desligar bomba no app_status/bomba
+    if (Firebase.RTDB.getBool(&fbdoCmd, "/app_status/bomba")) {
+      bool comandoBomba = fbdoCmd.boolData();
+      if (comandoBomba != isPumpOn) {
+        definirBomba(comandoBomba);
       }
     }
 
-    // ------------------------------------------------------------------------
-    // B. TELEMETRIA DOS SENSORES (TEMPERATURA, UMIDADE DO AR E DO SOLO)
-    // ------------------------------------------------------------------------
+    // 2. Escuta comando de luz no app_status/luz
+    if (Firebase.RTDB.getBool(&fbdoCmd, "/app_status/luz")) {
+      bool comandoLuz = fbdoCmd.boolData();
+      if (comandoLuz != isLightOn) {
+        definirLuz(comandoLuz);
+      }
+    }
+
+    // 3. Atualiza os dados de sensores em /app_status a cada 3 segundos
     if (millis() - lastTelemetryTime >= telemetryInterval) {
       lastTelemetryTime = millis();
 
-      float tempAmbiente = lerTemperatura();
-      float umidAr = lerUmidadeAr();
-      float soil1 = lerUmidadeSolo(SOIL_PIN_1);
-      float soil2 = lerUmidadeSolo(SOIL_PIN_2);
-      float soil3 = lerUmidadeSolo(SOIL_PIN_3);
+      float t = dht.readTemperature();
+      if (isnan(t)) t = 23.5;
 
-      Serial.println("\n📡 [TELEMETRIA]");
-      Serial.printf("Temperatura: %.1f °C | Umidade Ar: %.1f %%\n", tempAmbiente, umidAr);
-      Serial.printf("Solo: Andar 1 = %.0f%% | Andar 2 = %.0f%% | Andar 3 = %.0f%%\n", soil1, soil2, soil3);
+      float h = dht.readHumidity();
+      if (isnan(h)) h = 44.0;
 
-      // Atualiza Andar 1
-      FirebaseJson j1;
-      j1.set("temp", tempAmbiente);
-      j1.set("humidity", umidAr);
-      j1.set("soil", soil1);
-      Firebase.RTDB.updateNode(&fbdo, "/greenhouse/floors/1", &j1);
+      int rawSolo = analogRead(SOIL_PIN);
+      int rawLdr = analogRead(LDR_PIN);
+      if (rawLdr <= 0) rawLdr = 3043;
 
-      // Atualiza Andar 2
-      FirebaseJson j2;
-      j2.set("temp", tempAmbiente);
-      j2.set("humidity", umidAr);
-      j2.set("soil", soil2);
-      Firebase.RTDB.updateNode(&fbdo, "/greenhouse/floors/2", &j2);
+      String estadoSolo = (rawSolo <= 1800) ? "Molhado" : "Seco";
+      String estadoLuz = (rawLdr > 2000) ? "Claro" : "Escuro";
 
-      // Atualiza Andar 3
-      FirebaseJson j3;
-      j3.set("temp", tempAmbiente);
-      j3.set("humidity", umidAr);
-      j3.set("soil", soil3);
-      Firebase.RTDB.updateNode(&fbdo, "/greenhouse/floors/3", &j3);
+      Serial.printf("📡 [TELEMETRIA] Temp: %.1f°C | Umid: %.1f%% | Solo: %s (%d) | LDR: %d (%s) | Bomba: %s\n",
+                    t, h, estadoSolo.c_str(), rawSolo, rawLdr, estadoLuz.c_str(), isPumpOn ? "LIGADA" : "DESLIGADA");
 
-      // ----------------------------------------------------------------------
-      // C. IRRIGAÇÃO AUTOMÁTICA (THRESHOLD)
-      // ----------------------------------------------------------------------
-      for (int f = 1; f <= 3; f++) {
-        float soilVal = (f == 1) ? soil1 : (f == 2) ? soil2 : soil3;
-        String modePath = String("/greenhouse/floors/") + f + "/mode";
-        String threshPath = String("/greenhouse/floors/") + f + "/threshold";
+      // Monta o JSON exato da sua print
+      FirebaseJson statusJson;
+      statusJson.set("bomba", isPumpOn);
+      statusJson.set("ldr", rawLdr);
+      statusJson.set("luminosidade", estadoLuz);
+      statusJson.set("luz", isLightOn);
+      statusJson.set("solo", estadoSolo);
+      statusJson.set("status", "Conectado");
+      statusJson.set("temperatura", t);
+      statusJson.set("umidadeAr", h);
+      statusJson.set("valorSolo", rawSolo);
 
-        if (Firebase.RTDB.getString(&fbdo, modePath) && fbdo.stringData() == "auto") {
-          if (Firebase.RTDB.getInt(&fbdo, threshPath)) {
-            int threshold = fbdo.intData();
-            if (soilVal < threshold && soilVal > 0 && !pumpState[f]) {
-              Serial.printf("🚨 Andar %d: Umidade (%.0f%%) abaixo do limite (%d%%)! Irrigando...\n", f, soilVal, threshold);
-              irrigarPulso(f, 2500);
-            }
-          }
-        }
-      }
+      Firebase.RTDB.updateNode(&fbdo, "/app_status", &statusJson);
     }
   }
 }

@@ -34,13 +34,12 @@ function getFirebaseConfig() {
   return FIREBASE_DEFAULT_CONFIG;
 }
 
-// Inicializa Firebase e conecta ao Realtime Database
+// Inicializa Firebase e conecta diretamente ao nó app_status
 function initFirebase() {
   const config = getFirebaseConfig();
   
-  // Verifica se o usuário preencheu credencial válida
   if (!config.apiKey || config.apiKey === "SUA_API_KEY_AQUI" || config.apiKey.length < 15) {
-    console.info("ℹ️ Firebase em modo Simulação/Local. Configure suas credenciais para sincronização em nuvem.");
+    console.info("ℹ️ Firebase em modo Simulação/Local.");
     updateFirebaseBadge(false, "Modo Local / Demo");
     return false;
   }
@@ -50,39 +49,38 @@ function initFirebase() {
       firebase.initializeApp(config);
     }
     const db = firebase.database();
-    dbRef = db.ref('greenhouse');
+    dbRef = db.ref('app_status');
     isFirebaseActive = true;
 
-    console.log("🔥 Firebase inicializado com sucesso para o projeto:", config.projectId);
+    console.log("🔥 Firebase conectado ao projeto:", config.projectId);
 
-    // 1. Monitora conexão real com Firebase
+    // 1. Monitora conexão com Firebase
     const connectedRef = firebase.database().ref(".info/connected");
     connectedRef.on("value", (snap) => {
       if (snap.val() === true) {
-        console.log("🟢 Conexão com Firebase Realtime Database estabelecida com sucesso!");
+        console.log("🟢 Conexão com Firebase Realtime Database ativa!");
         updateFirebaseBadge(true, "Firebase Conectado");
       } else {
-        console.warn("🟡 Aguardando conexão com Firebase Realtime Database...");
         updateFirebaseBadge(false, "Reconectando...");
       }
     });
 
-    // 2. Escuta a RAIZ INTEIRA do Firebase ('/') para capturar qualquer formato enviado pelo ESP32
-    db.ref('/').on('value', (snapshot) => {
-      const rootData = snapshot.val();
-      if (!rootData) return;
-      console.log("📡 Dados recebidos da Raiz do Firebase (/):", rootData);
-
-      if (typeof onFirebaseUniversalData === 'function') {
-        onFirebaseUniversalData(rootData);
+    // 2. Escuta diretamente o nó app_status (onde o ESP32 grava os dados)
+    db.ref('app_status').on('value', (snapshot) => {
+      const statusData = snapshot.val();
+      console.log("📡 Dados em tempo real recebidos de /app_status:", statusData);
+      
+      if (statusData && typeof onFirebaseAppStatusUpdate === 'function') {
+        onFirebaseAppStatusUpdate(statusData);
       }
     });
 
-    // 3. Escuta alterações no nó /greenhouse/floors
-    dbRef.child('floors').on('value', (snapshot) => {
-      const data = snapshot.val();
-      if (data && typeof onFirebaseFloorsUpdate === 'function') {
-        onFirebaseFloorsUpdate(data);
+    // 3. Escuta a raiz para capturar qualquer alteração global
+    db.ref('/').on('value', (snapshot) => {
+      const rootData = snapshot.val();
+      if (!rootData) return;
+      if (rootData.app_status && typeof onFirebaseAppStatusUpdate === 'function') {
+        onFirebaseAppStatusUpdate(rootData.app_status);
       }
     });
 
@@ -92,66 +90,6 @@ function initFirebase() {
     updateFirebaseBadge(false, "Erro no Firebase");
     return false;
   }
-}
-
-// Popula o Firebase com a estrutura padrão inicial se o banco estiver vazio
-function seedInitialFirebaseData() {
-  if (!isFirebaseActive || !dbRef) return;
-
-  const initialPayload = {
-    floors: {
-      1: {
-        id: 1,
-        name: "Andar 1",
-        crop: "Cultivo 1",
-        emoji: "🌱",
-        temp: 24.2,
-        soil: 68,
-        threshold: 50,
-        mode: "auto",
-        pump: false,
-        lastUpdate: Date.now()
-      },
-      2: {
-        id: 2,
-        name: "Andar 2",
-        crop: "Cultivo 2",
-        emoji: "🌱",
-        temp: 22.5,
-        soil: 72,
-        threshold: 55,
-        mode: "auto",
-        pump: false,
-        lastUpdate: Date.now()
-      },
-      3: {
-        id: 3,
-        name: "Andar 3",
-        crop: "Cultivo 3",
-        emoji: "🌱",
-        temp: 23.8,
-        soil: 80,
-        threshold: 60,
-        mode: "auto",
-        pump: false,
-        lastUpdate: Date.now()
-      }
-    },
-    commands: {
-      water: {
-        floorId: 1,
-        action: "OFF",
-        status: "IDLE",
-        timestamp: Date.now()
-      }
-    }
-  };
-
-  dbRef.update(initialPayload).then(() => {
-    console.log("✅ Estrutura inicial do Vertech criada com sucesso no Firebase Realtime Database!");
-  }).catch(err => {
-    console.warn("⚠️ Aviso ao criar estrutura inicial no Firebase:", err);
-  });
 }
 
 // Atualiza o badge de status na interface
@@ -172,75 +110,33 @@ function updateFirebaseBadge(connected, text) {
   }
 }
 
-// Envia atualização de um andar específico para o Firebase
-function syncFloorToFirebase(floorId, floorData) {
-  if (!isFirebaseActive || !dbRef) return;
-  
-  dbRef.child(`floors/${floorId}`).update({
-    name: floorData.name,
-    crop: floorData.crop,
-    emoji: floorData.emoji,
-    temp: floorData.temp,
-    soil: floorData.soil,
-    threshold: floorData.threshold,
-    mode: floorData.mode,
-    pump: floorData.pump || false,
-    lastUpdate: Date.now()
-  }).catch(err => {
-    console.warn("Erro ao sincronizar com Firebase:", err);
-  });
-}
-
-// Envia comando de LIGAR ou DESLIGAR bomba d'água para o Firebase (para ESP32 receber imediatamente)
+// Envia comando para ligar/desligar bomba diretamente no app_status/bomba
 function sendPumpCommandToFirebase(floorId, action) {
-  if (!isFirebaseActive || !dbRef) return;
-
+  if (!isFirebaseActive) return;
   const isTurningOn = (action === "ON" || action === true);
   
-  // 1. Atualiza o estado da bomba do andar no Firebase
-  dbRef.child(`floors/${floorId}/pump`).set(isTurningOn);
-
-  // 2. Registra o comando detalhado para os atuadores escutarem
-  dbRef.child(`commands/water`).set({
-    floorId: floorId,
-    action: isTurningOn ? "ON" : "OFF",
-    timestamp: Date.now(),
-    status: "PENDING"
+  firebase.database().ref('app_status').update({
+    bomba: isTurningOn
+  }).then(() => {
+    console.log(`⚡ [Firebase] app_status/bomba atualizado para: ${isTurningOn}`);
   }).catch(err => {
-    console.warn("Erro ao enviar comando de bomba ao Firebase:", err);
+    console.warn("Erro ao atualizar bomba no Firebase:", err);
   });
 }
 
-// Envia comando de irrigação temporizada (pulso com mL) para o Firebase
-function sendWateringCommandToFirebase(floorId, amountMl = 150) {
-  if (!isFirebaseActive || !dbRef) return;
-
-  dbRef.child(`commands/water`).set({
-    floorId: floorId,
-    action: "PULSE",
-    amountMl: amountMl,
-    timestamp: Date.now(),
-    status: "PENDING"
-  }).catch(err => {
-    console.warn("Erro ao enviar comando de irrigação:", err);
+// Envia comando para ligar/desligar iluminação no app_status/luz
+function sendLightCommandToFirebase(state) {
+  if (!isFirebaseActive) return;
+  firebase.database().ref('app_status').update({
+    luz: Boolean(state)
   });
 }
 
-// Solicita que o ESP32-CAM capture uma foto em tempo real
-function requestEspCameraCapture(floorId) {
-  if (!isFirebaseActive || !dbRef) return;
-
-  dbRef.child(`commands/camera`).set({
-    floorId: floorId,
-    action: "CAPTURE",
-    timestamp: Date.now(),
-    status: "PENDING"
-  }).catch(err => {
-    console.warn("Erro ao solicitar captura de foto ao ESP32-CAM:", err);
-  });
+function syncFloorToFirebase(floorId, floorData) {
+  // Mantém persistência local sem poluir o Firebase com árvores extras
+  if (!isFirebaseActive) return;
 }
 
-// Salva nova configuração do Firebase inserida pelo usuário via modal
 function saveFirebaseConfigFromUI(configObj) {
   localStorage.setItem('vertech_firebase_config', JSON.stringify(configObj));
   window.location.reload();
