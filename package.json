@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Estufa Vertical Inteligente com Firebase",
   "scripts": {
-    "dev": "node server.js"
+    "dev": "node dev-server.js"
   },
   "keywords": [
     "greenhouse",
