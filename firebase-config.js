@@ -21,12 +21,14 @@ const FIREBASE_DEFAULT_CONFIG = {
 let dbRef = null;
 let isFirebaseActive = false;
 
-// Tenta obter credenciais salvas no LocalStorage ou usar a constante acima
+// Tenta obter credenciais salvas no LocalStorage ou usar a constante padrão
 function getFirebaseConfig() {
-  const saved = localStorage.getItem('vertech_firebase_config');
-  if (saved) {
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
     try {
-      return JSON.parse(saved);
+      const saved = localStorage.getItem('vertech_firebase_config');
+      if (saved) {
+        return JSON.parse(saved);
+      }
     } catch (e) {
       console.error("Erro ao ler config do Firebase do localStorage:", e);
     }
@@ -37,7 +39,7 @@ function getFirebaseConfig() {
 // Inicializa Firebase e conecta diretamente ao nó app_status
 function initFirebase() {
   const config = getFirebaseConfig();
-  
+
   if (!config.apiKey || config.apiKey === "SUA_API_KEY_AQUI" || config.apiKey.length < 15) {
     console.info("ℹ️ Firebase em modo Simulação/Local.");
     updateFirebaseBadge(false, "Modo Local / Demo");
@@ -69,7 +71,7 @@ function initFirebase() {
     db.ref('app_status').on('value', (snapshot) => {
       const statusData = snapshot.val();
       console.log("📡 Dados em tempo real recebidos de /app_status:", statusData);
-      
+
       if (statusData && typeof onFirebaseAppStatusUpdate === 'function') {
         onFirebaseAppStatusUpdate(statusData);
       }
@@ -114,7 +116,7 @@ function updateFirebaseBadge(connected, text) {
 function sendPumpCommandToFirebase(floorId, action) {
   if (!isFirebaseActive) return;
   const isTurningOn = (action === "ON" || action === true);
-  
+
   firebase.database().ref('app_status').update({
     bomba: isTurningOn
   }).then(() => {
@@ -138,6 +140,10 @@ function syncFloorToFirebase(floorId, floorData) {
 }
 
 function saveFirebaseConfigFromUI(configObj) {
-  localStorage.setItem('vertech_firebase_config', JSON.stringify(configObj));
-  window.location.reload();
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    localStorage.setItem('vertech_firebase_config', JSON.stringify(configObj));
+    if (typeof window.location !== 'undefined') {
+      window.location.reload();
+    }
+  }
 }

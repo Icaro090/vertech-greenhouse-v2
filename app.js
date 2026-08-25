@@ -10,42 +10,55 @@ const DEFAULT_FLOORS = {
 // Carrega dados salvos garantindo isolamento estrito
 let FLOORS = { ...DEFAULT_FLOORS };
 
-try {
-  const saved = localStorage.getItem('vertech_floors');
-  if (saved) {
-    const parsed = JSON.parse(saved);
-    if (parsed && typeof parsed === 'object') {
-      for (let f = 1; f <= 3; f++) {
-        if (parsed[f] && typeof parsed[f] === 'object') {
-          FLOORS[f] = {
-            ...DEFAULT_FLOORS[f],
-            ...parsed[f],
-            id: f
-          };
-          // Força nomes corretos se foram salvos corrompidos
-          if (!FLOORS[f].name || (f === 2 && FLOORS[f].name === "Andar 1") || (f === 3 && (FLOORS[f].name === "Andar 1" || FLOORS[f].name === "Andar 2"))) {
-            FLOORS[f].name = `Andar ${f}`;
-          }
-          if (!FLOORS[f].crop || (f === 2 && FLOORS[f].crop === "Cultivo 1") || (f === 3 && (FLOORS[f].crop === "Cultivo 1" || FLOORS[f].crop === "Cultivo 2"))) {
-            FLOORS[f].crop = `Cultivo ${f}`;
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+  try {
+    const saved = localStorage.getItem('vertech_floors');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object') {
+        for (let f = 1; f <= 3; f++) {
+          if (parsed[f] && typeof parsed[f] === 'object') {
+            FLOORS[f] = {
+              ...DEFAULT_FLOORS[f],
+              ...parsed[f],
+              id: f
+            };
+            // Força nomes corretos se foram salvos corrompidos
+            if (!FLOORS[f].name || (f === 2 && FLOORS[f].name === "Andar 1") || (f === 3 && (FLOORS[f].name === "Andar 1" || FLOORS[f].name === "Andar 2"))) {
+              FLOORS[f].name = `Andar ${f}`;
+            }
+            if (!FLOORS[f].crop || (f === 2 && FLOORS[f].crop === "Cultivo 1") || (f === 3 && (FLOORS[f].crop === "Cultivo 1" || FLOORS[f].crop === "Cultivo 2"))) {
+              FLOORS[f].crop = `Cultivo ${f}`;
+            }
           }
         }
       }
     }
+  } catch (e) {
+    FLOORS = { ...DEFAULT_FLOORS };
   }
-} catch (e) {
-  FLOORS = { ...DEFAULT_FLOORS };
 }
 
 let currentFloorId = 1;
 let selectedEmoji = "🌱";
 let isWatering = false;
 let globalEspCameraImage = null;
-let configuredStreamUrl = localStorage.getItem('vertech_stream_url') || "";
+let configuredStreamUrl = "";
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+  try {
+    configuredStreamUrl = localStorage.getItem('vertech_stream_url') || "";
+  } catch (e) {}
+}
 let hasReceivedRealFirebaseData = false;
 
 function saveState() {
-  localStorage.setItem('vertech_floors', JSON.stringify(FLOORS));
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem('vertech_floors', JSON.stringify(FLOORS));
+    } catch (e) {
+      console.warn("Aviso ao salvar estado local:", e);
+    }
+  }
 }
 
 // ==========================================================================
@@ -121,15 +134,31 @@ function onFirebaseCameraUpdate(camData) {
 // ==========================================================================
 // 3. INTERACTIVE MOUSE & VIBRANT BACKGROUND CANVAS (SUPER VISÍVEL E DINÂMICO)
 // ==========================================================================
-const bgCanvas = document.getElementById('bgCanvas');
-const bgCtx = bgCanvas.getContext('2d');
-const mouseGlow = document.getElementById('mouseGlow');
+let bgCanvas = null;
+let bgCtx = null;
+let mouseGlow = null;
 
-let mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, radius: 220 };
+let mouse = { x: 600, y: 400, radius: 220 };
 let particles = [];
 let bgTick = 0;
 
+function initBgCanvasRefs() {
+  if (typeof document !== 'undefined') {
+    bgCanvas = document.getElementById('bgCanvas');
+    if (bgCanvas) {
+      bgCtx = bgCanvas.getContext('2d');
+    }
+    mouseGlow = document.getElementById('mouseGlow');
+  }
+  if (typeof window !== 'undefined') {
+    mouse.x = window.innerWidth / 2;
+    mouse.y = window.innerHeight / 2;
+  }
+}
+
 function resizeBgCanvas() {
+  if (!bgCanvas) initBgCanvasRefs();
+  if (!bgCanvas || typeof window === 'undefined') return;
   bgCanvas.width = window.innerWidth;
   bgCanvas.height = window.innerHeight;
   initParticles();
@@ -137,8 +166,10 @@ function resizeBgCanvas() {
 
 class Particle {
   constructor() {
-    this.x = Math.random() * bgCanvas.width;
-    this.y = Math.random() * bgCanvas.height;
+    const w = bgCanvas ? bgCanvas.width : 1200;
+    const h = bgCanvas ? bgCanvas.height : 800;
+    this.x = Math.random() * w;
+    this.y = Math.random() * h;
     this.size = Math.random() * 3.2 + 1.8;
     this.baseSpeed = Math.random() * 0.8 + 0.4;
     this.angle = Math.random() * Math.PI * 2;
@@ -166,10 +197,13 @@ class Particle {
     this.x += this.vx + Math.sin(this.pulse) * 0.4;
     this.y += this.vy + Math.cos(this.pulse) * 0.4;
 
-    if (this.x < 0) this.x = bgCanvas.width;
-    if (this.x > bgCanvas.width) this.x = 0;
-    if (this.y < 0) this.y = bgCanvas.height;
-    if (this.y > bgCanvas.height) this.y = 0;
+    const w = bgCanvas ? bgCanvas.width : 1200;
+    const h = bgCanvas ? bgCanvas.height : 800;
+
+    if (this.x < 0) this.x = w;
+    if (this.x > w) this.x = 0;
+    if (this.y < 0) this.y = h;
+    if (this.y > h) this.y = 0;
 
     // Interatividade com o mouse
     const dx = mouse.x - this.x;
@@ -186,6 +220,7 @@ class Particle {
   }
 
   draw() {
+    if (!bgCtx) return;
     const currentSize = this.size + Math.sin(this.pulse) * 0.8;
     
     bgCtx.save();
@@ -201,13 +236,20 @@ class Particle {
 
 function initParticles() {
   particles = [];
-  const count = Math.min(100, Math.max(45, Math.floor((bgCanvas.width * bgCanvas.height) / 12000)));
+  const w = bgCanvas ? bgCanvas.width : 1200;
+  const h = bgCanvas ? bgCanvas.height : 800;
+  const count = Math.min(100, Math.max(45, Math.floor((w * h) / 12000)));
   for (let i = 0; i < count; i++) {
     particles.push(new Particle());
   }
 }
 
 function animateBg() {
+  if (!bgCanvas || !bgCtx) {
+    initBgCanvasRefs();
+    if (!bgCanvas || !bgCtx) return;
+  }
+
   bgTick += 0.02;
   bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
 
@@ -235,40 +277,59 @@ function animateBg() {
     p.draw();
   });
 
-  requestAnimationFrame(animateBg);
+  if (typeof requestAnimationFrame !== 'undefined') {
+    requestAnimationFrame(animateBg);
+  }
 }
 
 // Mouse tracking
-window.addEventListener('mousemove', (e) => {
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
-  
-  if (mouseGlow) {
-    mouseGlow.style.left = `${e.clientX}px`;
-    mouseGlow.style.top = `${e.clientY}px`;
-  }
+if (typeof window !== 'undefined') {
+  window.addEventListener('mousemove', (e) => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+    
+    if (mouseGlow) {
+      mouseGlow.style.left = `${e.clientX}px`;
+      mouseGlow.style.top = `${e.clientY}px`;
+    }
 
-  const cards = document.querySelectorAll('.card, .floor-btn');
-  const cx = window.innerWidth / 2;
-  const cy = window.innerHeight / 2;
-  const tiltX = (e.clientY - cy) / 90;
-  const tiltY = (cx - e.clientX) / 90;
+    if (typeof document !== 'undefined') {
+      const cards = document.querySelectorAll('.card, .floor-btn');
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      const tiltX = (e.clientY - cy) / 90;
+      const tiltY = (cx - e.clientX) / 90;
 
-  cards.forEach(card => {
-    card.style.transform = `perspective(1000px) rotateX(${tiltX * 0.25}deg) rotateY(${tiltY * 0.25}deg)`;
+      cards.forEach(card => {
+        card.style.transform = `perspective(1000px) rotateX(${tiltX * 0.25}deg) rotateY(${tiltY * 0.25}deg)`;
+      });
+    }
   });
-});
 
-window.addEventListener('resize', resizeBgCanvas);
+  window.addEventListener('resize', resizeBgCanvas);
+}
 
 // ==========================================================================
 // 4. SINGLE LIVE CAMERA STREAM CANVAS
 // ==========================================================================
-const camCanvas = document.getElementById('cameraCanvas');
-const camCtx = camCanvas.getContext('2d');
+let camCanvas = null;
+let camCtx = null;
 let plantAnimTick = 0;
 
+function initCamCanvasRefs() {
+  if (typeof document !== 'undefined') {
+    camCanvas = document.getElementById('cameraCanvas');
+    if (camCanvas) {
+      camCtx = camCanvas.getContext('2d');
+    }
+  }
+}
+
 function drawCamera() {
+  if (!camCanvas || !camCtx) {
+    initCamCanvasRefs();
+    if (!camCanvas || !camCtx) return;
+  }
   plantAnimTick += 0.035;
   const floor = FLOORS[currentFloorId];
   const w = camCanvas.width;
@@ -802,13 +863,18 @@ function closeCamModalOnBackdrop(e) {
 
 function saveCamStreamUrl(e) {
   if (e) e.preventDefault();
-  const url = document.getElementById('inputStreamUrl').value.trim();
+  const input = typeof document !== 'undefined' ? document.getElementById('inputStreamUrl') : null;
+  const url = input ? input.value.trim() : "";
   configuredStreamUrl = url;
 
-  if (url) {
-    localStorage.setItem('vertech_stream_url', url);
-  } else {
-    localStorage.removeItem('vertech_stream_url');
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      if (url) {
+        localStorage.setItem('vertech_stream_url', url);
+      } else {
+        localStorage.removeItem('vertech_stream_url');
+      }
+    } catch (err) {}
   }
 
   // Notifica o Firebase sobre o streamUrl
@@ -871,13 +937,15 @@ function updateEmojiPickerSelection() {
   });
 }
 
-document.addEventListener('click', (e) => {
-  const emojiBtn = e.target.closest('.emoji-btn');
-  if (emojiBtn) {
-    selectedEmoji = emojiBtn.getAttribute('data-emoji');
-    updateEmojiPickerSelection();
-  }
-});
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const emojiBtn = e.target.closest('.emoji-btn');
+    if (emojiBtn) {
+      selectedEmoji = emojiBtn.getAttribute('data-emoji');
+      updateEmojiPickerSelection();
+    }
+  });
+}
 
 function applyPreset(emoji, cropName) {
   selectedEmoji = emoji;
@@ -944,8 +1012,14 @@ function handleSaveFirebaseConfig(e) {
 }
 
 function resetToLocalDemo() {
-  localStorage.removeItem('vertech_firebase_config');
-  window.location.reload();
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem('vertech_firebase_config');
+    } catch (err) {}
+    if (typeof window.location !== 'undefined') {
+      window.location.reload();
+    }
+  }
 }
 
 // ==========================================================================
@@ -1275,12 +1349,14 @@ setInterval(() => {
 // ==========================================================================
 // 11. INIT
 // ==========================================================================
-window.addEventListener('DOMContentLoaded', () => {
-  if (window.lucide) lucide.createIcons();
-  resizeBgCanvas();
-  animateBg();
-  updateFloorNavLabels();
-  switchFloor('home');
-  drawCamera();
-  initFirebase();
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', () => {
+    if (window.lucide) lucide.createIcons();
+    resizeBgCanvas();
+    animateBg();
+    updateFloorNavLabels();
+    switchFloor('home');
+    drawCamera();
+    initFirebase();
+  });
+}
