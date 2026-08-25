@@ -50,8 +50,23 @@ const DEFAULT_FLOORS = {
   }
 };
 
-// Load saved config or defaults
-let FLOORS = JSON.parse(localStorage.getItem('vertech_floors')) || DEFAULT_FLOORS;
+// Load saved config or defaults with integrity check
+let FLOORS = JSON.parse(localStorage.getItem('vertech_floors')) || JSON.parse(JSON.stringify(DEFAULT_FLOORS));
+
+// Garante que cada andar tenha seus dados e nomes individuais corretos
+for (let f = 1; f <= 3; f++) {
+  if (!FLOORS[f] || typeof FLOORS[f] !== 'object') {
+    FLOORS[f] = JSON.parse(JSON.stringify(DEFAULT_FLOORS[f]));
+  }
+  FLOORS[f].id = f;
+  if (!FLOORS[f].name || (f === 3 && FLOORS[f].name === "Andar 2")) {
+    FLOORS[f].name = `Andar ${f}`;
+  }
+  if (!FLOORS[f].crop || (f === 3 && FLOORS[f].crop === "Cultivo 2" && FLOORS[2].crop === "Cultivo 2")) {
+    FLOORS[f].crop = `Cultivo ${f}`;
+  }
+}
+saveState();
 
 let currentFloorId = 1;
 let selectedEmoji = "🌱";
@@ -83,7 +98,7 @@ function onFirebaseUniversalData(rootData) {
     onFirebaseFloorsUpdate(rootData.floors);
   }
 
-  // 2. Extração inteligente de chaves enviadas diretamente pelo ESP32
+  // 2. Extração inteligente de chaves enviadas diretamente pelo ESP32 (apenas sensores!)
   const extractNum = (val) => {
     if (typeof val === 'number') return val;
     if (typeof val === 'string') {
@@ -112,7 +127,6 @@ function onFirebaseUniversalData(rootData) {
       } else {
         const num = extractNum(soilRaw);
         if (num !== null) {
-          // Se 0 significa molhado na calibração digital
           FLOORS[f].soil = (num === 0) ? 90 : (num <= 100 ? num : Math.round(mapRange(num, 3200, 1400, 0, 100)));
         }
       }
@@ -127,9 +141,7 @@ function onFirebaseUniversalData(rootData) {
 
   saveState();
   updateFloorNavLabels();
-  updateSensorsUI();
-  updatePumpUI();
-  updateCameraView();
+  switchFloor(currentFloorId);
 
   const teleDot = document.getElementById('telemetryDot');
   const teleText = document.getElementById('telemetryText');
@@ -150,20 +162,38 @@ function onFirebaseFloorsUpdate(remoteFloors) {
   hasReceivedRealFirebaseData = true;
 
   for (let f = 1; f <= 3; f++) {
-    const floorData = remoteFloors[f] || (Array.isArray(remoteFloors) ? (remoteFloors[f] || remoteFloors[f - 1]) : null);
-    if (floorData) {
+    let floorData = null;
+    
+    if (Array.isArray(remoteFloors)) {
+      if (remoteFloors.length >= 4 && remoteFloors[f]) {
+        floorData = remoteFloors[f];
+      } else if (remoteFloors.length === 3 && remoteFloors[f - 1]) {
+        floorData = remoteFloors[f - 1];
+      }
+    } else if (typeof remoteFloors === 'object') {
+      floorData = remoteFloors[f] || remoteFloors[`floor${f}`] || remoteFloors[`andar${f}`];
+    }
+
+    if (floorData && typeof floorData === 'object') {
       FLOORS[f] = {
         ...FLOORS[f],
-        ...floorData
+        ...floorData,
+        id: f // Mantém sempre o ID correto
       };
+
+      // Garante que nomes e cultivos não sejam herdados acidentalmente de outros andares
+      if (!FLOORS[f].name || (f === 3 && FLOORS[f].name === "Andar 2")) {
+        FLOORS[f].name = `Andar ${f}`;
+      }
+      if (!FLOORS[f].crop || (f === 3 && FLOORS[f].crop === "Cultivo 2" && FLOORS[2].crop === "Cultivo 2")) {
+        FLOORS[f].crop = `Cultivo ${f}`;
+      }
     }
   }
 
   saveState();
   updateFloorNavLabels();
-  updateSensorsUI();
-  updatePumpUI();
-  updateCameraView();
+  switchFloor(currentFloorId);
 
   const teleDot = document.getElementById('telemetryDot');
   const teleText = document.getElementById('telemetryText');
