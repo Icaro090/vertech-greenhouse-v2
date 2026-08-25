@@ -46,9 +46,13 @@
       </button>
     </header>
 
-    <!-- Floors Navigation (Clean & Dynamic) -->
+    <!-- Floors Navigation (Home + 3 Floors) -->
     <nav class="floors-nav" id="floorsNav">
-      <button class="floor-btn active" data-floor="1" onclick="switchFloor(1)">
+      <button class="floor-btn active home-nav-btn" data-floor="home" onclick="switchFloor('home')">
+        <span class="floor-num"><i data-lucide="layout-grid" class="nav-icon-home"></i> Visão Geral</span>
+        <span class="floor-crop" id="navCropHome">🌿 Todos os Andares</span>
+      </button>
+      <button class="floor-btn" data-floor="1" onclick="switchFloor(1)">
         <span class="floor-num">Andar 1</span>
         <span class="floor-crop" id="navCrop1">🌱 Cultivo 1</span>
       </button>
@@ -62,23 +66,211 @@
       </button>
     </nav>
 
-    <!-- Active Floor Header & Customization Card -->
-    <div class="card floor-header-card">
-      <div class="floor-info-main">
-        <div class="floor-title-group">
-          <span class="floor-pill" id="currentFloorPill">Andar 1</span>
-          <h2 class="floor-main-heading" id="currentFloorHeading">Andar 1</h2>
+    <!-- ====================================================================
+         HOME / VISÃO GERAL (TODOS OS ANDARES SEM CÂMERA)
+         ==================================================================== -->
+    <section class="overview-section" id="overviewSection">
+      
+      <!-- Greenhouse Global Header Banner -->
+      <div class="card overview-hero-card">
+        <div class="overview-hero-left">
+          <div class="overview-hero-icon">
+            <i data-lucide="sprout"></i>
+          </div>
+          <div>
+            <h2 class="overview-hero-title">Visão Geral da Estufa Vertical</h2>
+            <p class="overview-hero-sub">Monitoramento em tempo real dos 3 andares de cultivo via Firebase</p>
+          </div>
         </div>
-        <div class="floor-crop-badge" id="currentCropBadge">
-          <span class="crop-emoji" id="currentCropEmoji">🌱</span>
-          <span class="crop-name" id="currentCropName">Cultivo 1</span>
+        <div class="overview-hero-badges">
+          <div class="hero-stat-pill">
+            <span class="stat-pill-dot dot-online"></span>
+            <span>3 Andares Ativos</span>
+          </div>
+          <div class="hero-stat-pill" id="overviewMasterPumpBadge">
+            <i data-lucide="droplet"></i>
+            <span id="overviewPumpStateText">Bomba Desligada</span>
+          </div>
         </div>
       </div>
-      <button class="btn-edit-floor" onclick="openFloorConfigModal()">
-        <i data-lucide="edit-3"></i>
-        <span>Editar Nome e Cultivo</span>
-      </button>
-    </div>
+
+      <!-- 3 Floors Overview Grid (Clean & Dynamic Cards) -->
+      <div class="overview-floors-grid">
+        
+        <!-- CARD ANDAR 1 -->
+        <div class="card floor-overview-card" onclick="switchFloor(1)">
+          <div class="f-card-header">
+            <div class="f-card-pill">ANDAR 1</div>
+            <div class="f-card-badge" id="ovCropBadge1">
+              <span class="f-emoji" id="ovEmoji1">🌱</span>
+              <span class="f-crop-name" id="ovCrop1">Cultivo 1</span>
+            </div>
+          </div>
+          
+          <div class="f-metrics-grid">
+            <div class="f-metric-item">
+              <span class="f-metric-label"><i data-lucide="thermometer"></i> Temp</span>
+              <span class="f-metric-val"><span id="ovTemp1">23.5</span>°C</span>
+            </div>
+            <div class="f-metric-item">
+              <span class="f-metric-label"><i data-lucide="cloud-rain"></i> Umid Ar</span>
+              <span class="f-metric-val"><span id="ovAir1">44</span>%</span>
+            </div>
+          </div>
+
+          <div class="f-soil-box">
+            <div class="f-soil-header">
+              <span>Umidade do Solo</span>
+              <span class="f-soil-status" id="ovSoilStatus1">Molhado</span>
+            </div>
+            <div class="clean-bar">
+              <div class="clean-bar-fill" id="ovSoilBar1" style="width: 90%;"></div>
+            </div>
+          </div>
+
+          <div class="f-card-footer">
+            <span class="f-status-tag" id="ovPumpTag1"><i data-lucide="power"></i> Bomba: OFF</span>
+            <button class="btn-floor-access" onclick="event.stopPropagation(); switchFloor(1)">
+              <span>Ver Detalhes & Câmera</span>
+              <i data-lucide="arrow-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- CARD ANDAR 2 -->
+        <div class="card floor-overview-card" onclick="switchFloor(2)">
+          <div class="f-card-header">
+            <div class="f-card-pill">ANDAR 2</div>
+            <div class="f-card-badge" id="ovCropBadge2">
+              <span class="f-emoji" id="ovEmoji2">🌱</span>
+              <span class="f-crop-name" id="ovCrop2">Cultivo 2</span>
+            </div>
+          </div>
+          
+          <div class="f-metrics-grid">
+            <div class="f-metric-item">
+              <span class="f-metric-label"><i data-lucide="thermometer"></i> Temp</span>
+              <span class="f-metric-val"><span id="ovTemp2">23.5</span>°C</span>
+            </div>
+            <div class="f-metric-item">
+              <span class="f-metric-label"><i data-lucide="cloud-rain"></i> Umid Ar</span>
+              <span class="f-metric-val"><span id="ovAir2">44</span>%</span>
+            </div>
+          </div>
+
+          <div class="f-soil-box">
+            <div class="f-soil-header">
+              <span>Umidade do Solo</span>
+              <span class="f-soil-status" id="ovSoilStatus2">Molhado</span>
+            </div>
+            <div class="clean-bar">
+              <div class="clean-bar-fill" id="ovSoilBar2" style="width: 90%;"></div>
+            </div>
+          </div>
+
+          <div class="f-card-footer">
+            <span class="f-status-tag" id="ovPumpTag2"><i data-lucide="power"></i> Bomba: OFF</span>
+            <button class="btn-floor-access" onclick="event.stopPropagation(); switchFloor(2)">
+              <span>Ver Detalhes & Câmera</span>
+              <i data-lucide="arrow-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- CARD ANDAR 3 -->
+        <div class="card floor-overview-card" onclick="switchFloor(3)">
+          <div class="f-card-header">
+            <div class="f-card-pill">ANDAR 3</div>
+            <div class="f-card-badge" id="ovCropBadge3">
+              <span class="f-emoji" id="ovEmoji3">🌱</span>
+              <span class="f-crop-name" id="ovCrop3">Cultivo 3</span>
+            </div>
+          </div>
+          
+          <div class="f-metrics-grid">
+            <div class="f-metric-item">
+              <span class="f-metric-label"><i data-lucide="thermometer"></i> Temp</span>
+              <span class="f-metric-val"><span id="ovTemp3">23.5</span>°C</span>
+            </div>
+            <div class="f-metric-item">
+              <span class="f-metric-label"><i data-lucide="cloud-rain"></i> Umid Ar</span>
+              <span class="f-metric-val"><span id="ovAir3">44</span>%</span>
+            </div>
+          </div>
+
+          <div class="f-soil-box">
+            <div class="f-soil-header">
+              <span>Umidade do Solo</span>
+              <span class="f-soil-status" id="ovSoilStatus3">Molhado</span>
+            </div>
+            <div class="clean-bar">
+              <div class="clean-bar-fill" id="ovSoilBar3" style="width: 90%;"></div>
+            </div>
+          </div>
+
+          <div class="f-card-footer">
+            <span class="f-status-tag" id="ovPumpTag3"><i data-lucide="power"></i> Bomba: OFF</span>
+            <button class="btn-floor-access" onclick="event.stopPropagation(); switchFloor(3)">
+              <span>Ver Detalhes & Câmera</span>
+              <i data-lucide="arrow-right"></i>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Quick Control Row on Home -->
+      <div class="overview-quick-controls">
+        <div class="card quick-action-card">
+          <div class="quick-info">
+            <i data-lucide="sun" class="sun-icon"></i>
+            <div>
+              <div class="quick-title">Luminosidade (LDR)</div>
+              <div class="quick-sub" id="ovLdrText">3043 • Ambiente Claro</div>
+            </div>
+          </div>
+          <div class="quick-badge" id="ovLdrBadge">☀️ Claro</div>
+        </div>
+
+        <div class="card quick-action-card">
+          <div class="quick-info">
+            <i data-lucide="droplet" class="soil-icon"></i>
+            <div>
+              <div class="quick-title">Controle Geral da Bomba</div>
+              <div class="quick-sub" id="ovPumpSub">Ativação manual instantânea</div>
+            </div>
+          </div>
+          <button class="btn-quick-pump" id="ovBtnTogglePump" onclick="togglePump()">
+            <i data-lucide="power"></i>
+            <span id="ovBtnPumpText">Ligar Bomba</span>
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ====================================================================
+         DETAILED FLOOR VIEW (CAMERA + SENSORS + IRRIGATION)
+         ==================================================================== -->
+    <div id="detailedFloorSection" style="display: none;">
+
+      <!-- Active Floor Header & Customization Card -->
+      <div class="card floor-header-card">
+        <div class="floor-info-main">
+          <div class="floor-title-group">
+            <span class="floor-pill" id="currentFloorPill">Andar 1</span>
+            <h2 class="floor-main-heading" id="currentFloorHeading">Andar 1</h2>
+          </div>
+          <div class="floor-crop-badge" id="currentCropBadge">
+            <span class="crop-emoji" id="currentCropEmoji">🌱</span>
+            <span class="crop-name" id="currentCropName">Cultivo 1</span>
+          </div>
+        </div>
+        <button class="btn-edit-floor" onclick="openFloorConfigModal()">
+          <i data-lucide="edit-3"></i>
+          <span>Editar Nome e Cultivo</span>
+        </button>
+      </div>
 
     <!-- Main Content: Single Live Camera + Clean Controls -->
     <main class="dashboard-grid">
@@ -278,6 +470,7 @@
       </section>
 
     </main>
+    </div> <!-- /#detailedFloorSection -->
 
   </div>
 

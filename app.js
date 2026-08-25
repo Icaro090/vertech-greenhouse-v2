@@ -88,6 +88,7 @@ function onFirebaseAppStatusUpdate(statusData) {
   saveState();
   updateSensorsUI();
   updatePumpUI();
+  updateOverviewUI();
 
   const teleDot = document.getElementById('telemetryDot');
   const teleText = document.getElementById('telemetryText');
@@ -117,14 +118,16 @@ function onFirebaseCameraUpdate(camData) {
 }
 
 // ==========================================================================
-// 3. INTERACTIVE MOUSE & BACKGROUND CANVAS
+// ==========================================================================
+// 3. INTERACTIVE MOUSE & VIBRANT BACKGROUND CANVAS (SUPER VISÍVEL E DINÂMICO)
 // ==========================================================================
 const bgCanvas = document.getElementById('bgCanvas');
 const bgCtx = bgCanvas.getContext('2d');
 const mouseGlow = document.getElementById('mouseGlow');
 
-let mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, radius: 150 };
+let mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, radius: 220 };
 let particles = [];
+let bgTick = 0;
 
 function resizeBgCanvas() {
   bgCanvas.width = window.innerWidth;
@@ -136,62 +139,89 @@ class Particle {
   constructor() {
     this.x = Math.random() * bgCanvas.width;
     this.y = Math.random() * bgCanvas.height;
-    this.size = Math.random() * 2 + 1;
-    this.vx = (Math.random() - 0.5) * 0.6;
-    this.vy = (Math.random() - 0.5) * 0.6;
-    this.density = (Math.random() * 20) + 1;
-    this.color = Math.random() > 0.4 ? 'rgba(16, 185, 129, 0.4)' : 'rgba(6, 182, 212, 0.35)';
+    this.size = Math.random() * 3.2 + 1.8;
+    this.baseSpeed = Math.random() * 0.8 + 0.4;
+    this.angle = Math.random() * Math.PI * 2;
+    this.vx = Math.cos(this.angle) * this.baseSpeed;
+    this.vy = Math.sin(this.angle) * this.baseSpeed;
+    this.density = (Math.random() * 25) + 5;
+    
+    // Cores vibrantes com alta visibilidade
+    const palette = [
+      'rgba(16, 185, 129, 0.85)',  // Emerald Neon
+      'rgba(6, 182, 212, 0.85)',   // Cyan Electric
+      'rgba(52, 211, 153, 0.8)',   // Mint
+      'rgba(167, 139, 250, 0.75)', // Violet
+      'rgba(250, 204, 21, 0.75)'   // Amber Glow
+    ];
+    this.color = palette[Math.floor(Math.random() * palette.length)];
+    this.pulseSpeed = Math.random() * 0.05 + 0.02;
+    this.pulse = Math.random() * Math.PI;
   }
 
   update() {
-    this.x += this.vx;
-    this.y += this.vy;
+    this.pulse += this.pulseSpeed;
+    
+    // Movimento orgânico ondulatório contínuo
+    this.x += this.vx + Math.sin(this.pulse) * 0.4;
+    this.y += this.vy + Math.cos(this.pulse) * 0.4;
 
-    if (this.x < 0 || this.x > bgCanvas.width) this.vx = -this.vx;
-    if (this.y < 0 || this.y > bgCanvas.height) this.vy = -this.vy;
+    if (this.x < 0) this.x = bgCanvas.width;
+    if (this.x > bgCanvas.width) this.x = 0;
+    if (this.y < 0) this.y = bgCanvas.height;
+    if (this.y > bgCanvas.height) this.y = 0;
 
+    // Interatividade com o mouse
     const dx = mouse.x - this.x;
     const dy = mouse.y - this.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
     
     if (dist < mouse.radius) {
       const force = (mouse.radius - dist) / mouse.radius;
-      const dirX = (dx / dist) * force * this.density * 0.6;
-      const dirY = (dy / dist) * force * this.density * 0.6;
+      const dirX = (dx / dist) * force * this.density * 1.2;
+      const dirY = (dy / dist) * force * this.density * 1.2;
       this.x -= dirX;
       this.y -= dirY;
     }
   }
 
   draw() {
+    const currentSize = this.size + Math.sin(this.pulse) * 0.8;
+    
+    bgCtx.save();
+    bgCtx.shadowBlur = 14;
+    bgCtx.shadowColor = this.color;
     bgCtx.fillStyle = this.color;
     bgCtx.beginPath();
-    bgCtx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    bgCtx.arc(this.x, this.y, Math.max(1, currentSize), 0, Math.PI * 2);
     bgCtx.fill();
+    bgCtx.restore();
   }
 }
 
 function initParticles() {
   particles = [];
-  const count = Math.min(75, Math.floor((bgCanvas.width * bgCanvas.height) / 16000));
+  const count = Math.min(100, Math.max(45, Math.floor((bgCanvas.width * bgCanvas.height) / 12000)));
   for (let i = 0; i < count; i++) {
     particles.push(new Particle());
   }
 }
 
 function animateBg() {
+  bgTick += 0.02;
   bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
 
+  // Desenha conexões luminosas entre nós próximos
   for (let i = 0; i < particles.length; i++) {
-    for (let j = i; j < particles.length; j++) {
+    for (let j = i + 1; j < particles.length; j++) {
       const dx = particles[i].x - particles[j].x;
       const dy = particles[i].y - particles[j].y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
-      if (dist < 110) {
-        const alpha = (1 - dist / 110) * 0.15;
+      if (dist < 140) {
+        const alpha = (1 - dist / 140) * 0.45;
         bgCtx.strokeStyle = `rgba(16, 185, 129, ${alpha})`;
-        bgCtx.lineWidth = 1;
+        bgCtx.lineWidth = Math.max(0.6, (1 - dist / 140) * 2);
         bgCtx.beginPath();
         bgCtx.moveTo(particles[i].x, particles[i].y);
         bgCtx.lineTo(particles[j].x, particles[j].y);
@@ -218,7 +248,6 @@ window.addEventListener('mousemove', (e) => {
     mouseGlow.style.top = `${e.clientY}px`;
   }
 
-  // Card perspective tilt
   const cards = document.querySelectorAll('.card, .floor-btn');
   const cx = window.innerWidth / 2;
   const cy = window.innerHeight / 2;
@@ -485,42 +514,119 @@ function ctxDrawGenericPlant(w, h, emoji) {
 }
 
 // ==========================================================================
-// 5. FLOOR SELECTION & DASHBOARD LOGIC
+// 5. FLOOR SELECTION & DASHBOARD LOGIC (HOME & DETAILED FLOORS)
 // ==========================================================================
 function switchFloor(floorId) {
   currentFloorId = floorId;
-  const floor = FLOORS[floorId];
+  const overviewSec = document.getElementById('overviewSection');
+  const detailedSec = document.getElementById('detailedFloorSection');
 
-  // Update tabs active state
+  // Atualiza estado ativo dos botões da barra de navegação
   document.querySelectorAll('.floor-btn').forEach(btn => {
-    btn.classList.toggle('active', parseInt(btn.getAttribute('data-floor')) === floorId);
+    const attr = btn.getAttribute('data-floor');
+    const isActive = (floorId === 'home' && attr === 'home') || (parseInt(attr) === floorId);
+    btn.classList.toggle('active', isActive);
   });
 
-  // Update Floor Banner
-  document.getElementById('currentFloorPill').textContent = `Andar ${floor.id}`;
-  document.getElementById('currentFloorHeading').textContent = floor.name;
-  document.getElementById('currentCropEmoji').textContent = floor.emoji || '🌱';
-  document.getElementById('currentCropName').textContent = floor.crop;
+  if (floorId === 'home') {
+    // Modo Visão Geral (Home sem câmera)
+    if (overviewSec) overviewSec.style.display = 'flex';
+    if (detailedSec) detailedSec.style.display = 'none';
+    updateOverviewUI();
+    updateFloorNavLabels();
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
 
-  // Update Camera Label
-  document.getElementById('camFloorLabel').textContent = `${floor.name.toUpperCase()} • AO VIVO`;
+  // Modo Detalhado do Andar (com Câmera ao Vivo e Controles)
+  if (overviewSec) overviewSec.style.display = 'none';
+  if (detailedSec) detailedSec.style.display = 'block';
+
+  const floor = FLOORS[floorId] || FLOORS[1];
+
+  // Update Floor Banner
+  const pill = document.getElementById('currentFloorPill');
+  const heading = document.getElementById('currentFloorHeading');
+  const cropEmoji = document.getElementById('currentCropEmoji');
+  const cropName = document.getElementById('currentCropName');
+  const camLabel = document.getElementById('camFloorLabel');
+
+  if (pill) pill.textContent = `Andar ${floor.id || floorId}`;
+  if (heading) heading.textContent = floor.name || `Andar ${floorId}`;
+  if (cropEmoji) cropEmoji.textContent = floor.emoji || '🌱';
+  if (cropName) cropName.textContent = floor.crop || `Cultivo ${floorId}`;
+  if (camLabel) camLabel.textContent = `${(floor.name || `ANDAR ${floorId}`).toUpperCase()} • AO VIVO`;
 
   // Update Sensors UI
   updateSensorsUI();
-
-  // Update Pump Status UI
   updatePumpUI();
-
-  // Update Camera View (ESP-CAM Image vs Simulated Canvas)
   updateCameraView();
 
   // Update Irrigation Mode & Threshold
-  setIrrigationMode(floor.mode, false);
-  document.getElementById('sliderThreshold').value = floor.threshold;
-  document.getElementById('lblThreshold').textContent = `${floor.threshold}%`;
+  setIrrigationMode(floor.mode || 'auto', false);
+  const slider = document.getElementById('sliderThreshold');
+  const lblThresh = document.getElementById('lblThreshold');
+  if (slider) slider.value = floor.threshold || 50;
+  if (lblThresh) lblThresh.textContent = `${floor.threshold || 50}%`;
 
-  // Refresh navigation labels
   updateFloorNavLabels();
+  if (window.lucide) lucide.createIcons();
+}
+
+function updateOverviewUI() {
+  for (let f = 1; f <= 3; f++) {
+    const fl = FLOORS[f];
+    if (!fl) continue;
+
+    const emojiElem = document.getElementById(`ovEmoji${f}`);
+    const cropElem = document.getElementById(`ovCrop${f}`);
+    const tempElem = document.getElementById(`ovTemp${f}`);
+    const airElem = document.getElementById(`ovAir${f}`);
+    const soilStatusElem = document.getElementById(`ovSoilStatus${f}`);
+    const soilBarElem = document.getElementById(`ovSoilBar${f}`);
+    const pumpTagElem = document.getElementById(`ovPumpTag${f}`);
+
+    if (emojiElem) emojiElem.textContent = fl.emoji || '🌱';
+    if (cropElem) cropElem.textContent = fl.crop || `Cultivo ${f}`;
+    if (tempElem) tempElem.textContent = fl.temp ? fl.temp.toFixed(1) : '--';
+    if (airElem) airElem.textContent = fl.humidity ? fl.humidity.toFixed(0) : '--';
+    if (soilStatusElem) {
+      soilStatusElem.textContent = fl.soilStatusText || (fl.soil > 50 ? 'Molhado' : 'Seco');
+      soilStatusElem.style.color = (fl.soil > 50) ? '#34d399' : '#f87171';
+    }
+    if (soilBarElem) {
+      soilBarElem.style.width = `${Math.min(100, Math.max(0, Math.round(fl.soil || 0)))}%`;
+    }
+    if (pumpTagElem) {
+      const isPumpOn = Boolean(fl.pump);
+      pumpTagElem.innerHTML = `<i data-lucide="power"></i> Bomba: ${isPumpOn ? 'LIGADA (ON)' : 'OFF'}`;
+      pumpTagElem.style.color = isPumpOn ? '#38bdf8' : 'var(--text-muted)';
+    }
+  }
+
+  // Quick Controls on Home
+  const firstFloor = FLOORS[1] || {};
+  const isPumpActive = Boolean(firstFloor.pump);
+  const pumpBadgeText = document.getElementById('overviewPumpStateText');
+  const btnPump = document.getElementById('ovBtnTogglePump');
+  const btnPumpText = document.getElementById('ovBtnPumpText');
+  const ldrText = document.getElementById('ovLdrText');
+  const ldrBadge = document.getElementById('ovLdrBadge');
+
+  if (pumpBadgeText) pumpBadgeText.textContent = isPumpActive ? "Bomba Ativa" : "Bomba Desligada";
+  if (btnPumpText) btnPumpText.textContent = isPumpActive ? "Desligar Bomba" : "Ligar Bomba";
+  if (btnPump) {
+    btnPump.style.background = isPumpActive ? 'linear-gradient(135deg, #ef4444, #dc2626)' : 'linear-gradient(135deg, #0284c7, #0369a1)';
+  }
+
+  if (ldrText && firstFloor.ldr !== undefined) {
+    ldrText.textContent = `${firstFloor.ldr} • Ambiente ${firstFloor.luminosidade || (firstFloor.ldr > 2000 ? 'Claro' : 'Escuro')}`;
+  }
+  if (ldrBadge && firstFloor.ldr !== undefined) {
+    ldrBadge.textContent = firstFloor.ldr > 2000 ? "☀️ Claro" : "🌙 Escuro";
+  }
+
+  if (window.lucide) lucide.createIcons();
 }
 
 function updateFloorNavLabels() {
@@ -899,21 +1005,20 @@ function updatePumpUI() {
 
 // Alterna entre LIGAR e DESLIGAR a bomba avisando o Firebase
 function togglePump() {
-  const floor = FLOORS[currentFloorId];
+  const floor = FLOORS[currentFloorId] || FLOORS[1];
   const nextState = !(floor.pump === true || isWatering);
 
-  floor.pump = nextState;
+  for (let f = 1; f <= 3; f++) {
+    FLOORS[f].pump = nextState;
+  }
   saveState();
 
-  // Envia comando ON ou OFF para o Firebase
+  // Envia comando ON ou OFF para o Firebase (atualiza app_status/bomba)
   sendPumpCommandToFirebase(currentFloorId, nextState ? "ON" : "OFF");
-
-  if (nextState) {
-    floor.soil = Math.min(95, floor.soil + 5);
-  }
 
   updatePumpUI();
   updateSensorsUI();
+  updateOverviewUI();
 }
 
 // Pulso rápido de irrigação (Ex: 150 mL) com timer visual
@@ -921,13 +1026,14 @@ function triggerQuickPulseWatering(amountMl = 150) {
   if (isWatering) return;
   isWatering = true;
 
-  const floor = FLOORS[currentFloorId];
+  const floor = FLOORS[currentFloorId] || FLOORS[1];
   const progressBox = document.getElementById('irrigationProgress');
   const progressBar = document.getElementById('irrigationProgressBar');
 
   // Envia comando para o Firebase LIGAR a bomba
   sendPumpCommandToFirebase(currentFloorId, "ON");
   updatePumpUI();
+  updateOverviewUI();
 
   if (progressBox) progressBox.style.display = 'block';
   if (progressBar) progressBar.style.width = '0%';
@@ -945,14 +1051,10 @@ function triggerQuickPulseWatering(amountMl = 150) {
       if (progressBox) progressBox.style.display = 'none';
 
       // Envia comando para o Firebase DESLIGAR a bomba
-      floor.pump = false;
       sendPumpCommandToFirebase(currentFloorId, "OFF");
       
-      floor.soil = Math.min(95, floor.soil + 12);
-      saveState();
-      syncFloorToFirebase(currentFloorId, floor);
       updatePumpUI();
-      updateSensorsUI();
+      updateOverviewUI();
     }
   }, 100);
 }
@@ -970,7 +1072,7 @@ function takeSnapshot() {
     dataUrl = camCanvas.toDataURL('image/jpeg', 0.9);
   }
 
-  const floor = FLOORS[currentFloorId];
+  const floor = FLOORS[currentFloorId] || FLOORS[1];
   document.getElementById('modalTitle').textContent = `Foto - ${floor.name} (${floor.crop})`;
   document.getElementById('modalImg').src = dataUrl;
   document.getElementById('btnDownload').href = dataUrl;
@@ -1012,6 +1114,7 @@ setInterval(() => {
   }
 
   updateSensorsUI();
+  updateOverviewUI();
 }, 1500);
 
 // ==========================================================================
@@ -1022,7 +1125,7 @@ window.addEventListener('DOMContentLoaded', () => {
   resizeBgCanvas();
   animateBg();
   updateFloorNavLabels();
-  switchFloor(1);
+  switchFloor('home');
   drawCamera();
   initFirebase();
 });
