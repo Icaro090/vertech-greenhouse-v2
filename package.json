@@ -1,13 +1,16 @@
 {
   "name": "vertech-greenhouse",
   "version": "1.0.0",
-  "description": "Estufa Vertical Inteligente com Firebase e deploy na Vercel",
-  "main": "server.js",
+  "description": "Estufa Vertical Inteligente com Firebase",
   "scripts": {
-    "start": "node server.js",
     "dev": "node server.js"
   },
-  "keywords": ["greenhouse", "iot", "firebase", "vercel", "smart-farm"],
+  "keywords": [
+    "greenhouse",
+    "iot",
+    "firebase",
+    "vertech"
+  ],
   "author": "Vertech Team",
   "license": "MIT"
 }
