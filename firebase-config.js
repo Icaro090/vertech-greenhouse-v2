@@ -39,7 +39,7 @@ function initFirebase() {
   const config = getFirebaseConfig();
   
   // Verifica se o usuário já preencheu com credenciais válidas (não padrão)
-  if (!config.apiKey || config.apiKey.includes("SUA_API_KEY")) {
+  if (!config.apiKey || config.apiKey.includes("AIzaSyClorHLEygcqMLGotWAaEdJ4L6EaBrgbfg")) {
     console.info("ℹ️ Firebase em modo Simulação/Local. Configure suas credenciais para sincronização em nuvem.");
     updateFirebaseBadge(false, "Modo Local / Demo");
     return false;
